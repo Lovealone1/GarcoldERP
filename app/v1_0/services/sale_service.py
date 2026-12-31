@@ -4,6 +4,7 @@ from math import ceil
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handlers import DiagnosticHTTPException
 from app.core.logger import logger
 from app.utils.date_utils import now_colombian_time
 from app.core.realtime import ConnectionManager
@@ -166,13 +167,19 @@ class SaleService:
             HTTPException: If a product does not exist or stock is insufficient.
         """
         total = 0.0
-        for it in items:
+        for idx, it in enumerate(items, start=1):
             product = await self.product_repository.get_by_id(it.product_id, session=db)
             if not product:
-                raise HTTPException(status_code=404, detail=f"Product {it.product_id} not found")
+                raise HTTPException(status_code=404, detail=f"Item #{idx}: product {it.product_id} not found")
             if (product.quantity or 0) < it.quantity:
                 ref = getattr(product, "reference", it.product_id)
-                raise HTTPException(status_code=400, detail=f"Insufficient stock for product {ref}")
+                raise DiagnosticHTTPException(
+                    400,
+                    f"Producto #{idx} (ref. {ref}): stock insuficiente. "
+                    f"Solicitado: {it.quantity}. Disponible: {product.quantity or 0}.",
+                    reason="insufficient_stock", item=idx, product_id=it.product_id,
+                    requested=it.quantity, available=product.quantity or 0,
+                )
             total += it.total
         return total
 
@@ -281,12 +288,21 @@ class SaleService:
             HTTPException: If a referenced product does not exist.
         """
         profit_items: List[SaleProfitDetailCreate] = []
-        for it in items:
+        for idx, it in enumerate(items, start=1):
             product = await self.product_repository.get_by_id(it.product_id, session=session)
             if not product:
-                raise HTTPException(status_code=404, detail=f"Product {it.product_id} not found")
+                raise HTTPException(status_code=404, detail=f"Item #{idx}: product {it.product_id} not found")
 
             unit_profit = it.unit_price - float(product.purchase_price or 0.0)
+            if unit_profit < 0:
+                ref = getattr(product, "reference", None) or it.product_id
+                raise DiagnosticHTTPException(
+                    400,
+                    f"Producto #{idx} (ref. {ref}): el precio de venta es inferior al costo de compra.",
+                    reason="below_cost", sale_id=sale_id, item=idx,
+                    product_id=it.product_id, reference=ref, quantity=it.quantity,
+                    unit_price=it.unit_price, purchase_price=product.purchase_price,
+                )
             total_profit = unit_profit * it.quantity
 
             profit_items.append(
