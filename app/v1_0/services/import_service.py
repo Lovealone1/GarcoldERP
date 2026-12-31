@@ -1,9 +1,17 @@
+"""Reglas de negocio.
+
+La importación requiere un archivo CSV o XLSX no vacío y una entidad
+compatible. La clave de clientes y proveedores es tax_id y la de productos
+es reference. La validación con errores y la simulación no persisten filas.
+"""
+
 import hashlib
 from typing import Any, Dict, List, Set, Tuple
 
-from fastapi import HTTPException, UploadFile
+from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.v1_0.helper.io import (
     HeaderMapper,
     ImportOptions,
@@ -70,18 +78,18 @@ class ImportService:
                            415 for unsupported file type.
         """
         if not file.filename:
-            raise HTTPException(status_code=400, detail="Nombre de archivo ausente")
+            raise Rule.FILE_NAME.error(status_code=400, detail="Nombre de archivo ausente")
 
         content = await file.read()
         if not content:
-            raise HTTPException(status_code=400, detail="Archivo vacío")
+            raise Rule.FILE_EMPTY.error(status_code=400, detail="Archivo vacío")
 
         rows, meta = await self._read_any(content, file.filename.lower(), opts)
 
         try:
             schema, repo = self._route[opts.entity]
         except KeyError:
-            raise HTTPException(status_code=400, detail=f"Entidad no soportada: {opts.entity}")
+            raise Rule.IMPORT_ENTITY.error(status_code=400, detail=f"Entidad no soportada: {opts.entity}")
 
         mapped, _ = HeaderMapper(schema).apply(rows)
 
@@ -149,7 +157,7 @@ class ImportService:
             return read_csv(content, delimiter=opts.delimiter)
         if name.endswith(".xlsx"):
             return read_xlsx(content, sheet=opts.sheet, header_row=opts.header_row)
-        raise HTTPException(status_code=415, detail="Solo .csv o .xlsx")
+        raise Rule.IMPORT_FORMAT.error(status_code=415, detail="Solo .csv o .xlsx")
 
     def _dedupe_in_file(
         self,

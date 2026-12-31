@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.core.security.realtime_auth import build_channel_id_from_auth
 from app.storage.database.db_connector import get_db
@@ -45,7 +46,7 @@ async def create_loan(
         raise
     except Exception as e:
         logger.error("[LoanRouter] create error: %s", e, exc_info=True)
-        raise HTTPException(
+        raise Rule.CREATE_LOAN.error(
             status_code=500,
             detail="Failed to create loan",
         )
@@ -71,7 +72,7 @@ async def get_loan(
         raise
     except Exception as e:
         logger.error(f"[LoanRouter] get error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch loan")
+        raise Rule.FETCH_LOAN.error(status_code=500, detail="Failed to fetch loan")
 
 
 @router.get(
@@ -93,7 +94,7 @@ async def list_loans(
         raise
     except Exception as e:
         logger.error(f"[LoanRouter] list_all error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list loans")
+        raise Rule.LIST_LOANS.error(status_code=500, detail="Failed to list loans")
 
 
 @router.get(
@@ -116,7 +117,7 @@ async def list_loans_paginated(
         raise
     except Exception as e:
         logger.error(f"[LoanRouter] list_paginated error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list loans")
+        raise Rule.LIST_LOANS.error(status_code=500, detail="Failed to list loans")
 
 
 @router.patch(
@@ -152,7 +153,7 @@ async def update_loan_amount(
         raise
     except Exception as e:
         logger.error("[LoanRouter] update_amount error: %s", e, exc_info=True)
-        raise HTTPException(
+        raise Rule.UPDATE_LOAN_AMOUNT.error(
             status_code=500,
             detail="Failed to update loan amount",
         )
@@ -185,13 +186,13 @@ async def delete_loan(
         raise
     except Exception as e:
         logger.error("[LoanRouter] delete error: %s", e, exc_info=True)
-        raise HTTPException(
+        raise Rule.DELETE_LOAN.error(
             status_code=500,
             detail="Failed to delete loan",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.LOAN_NOT_FOUND.error(
             status_code=404,
             detail="Loan not found",
         )
@@ -244,7 +245,7 @@ async def apply_payment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.APPLY_LOAN_PAYMENT.error(
             status_code=500,
             detail="Failed to apply loan payment",
         )

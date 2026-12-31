@@ -1,8 +1,15 @@
+"""Reglas de negocio.
+
+La identidad requiere una cuenta habilitada en el sistema. La asignación
+de un rol requiere que exista. No se incluyen credenciales en el error público.
+"""
+
 from typing import Any, Optional
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.v1_0.entities import MeDTO, RoleOut
 from app.v1_0.repositories import (
@@ -142,7 +149,7 @@ class AuthService:
             raise
         except Exception as e:
             logger.error("[AuthService] ensure_user failed: %s", e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to ensure user")
+            raise Rule.ENSURE_USER.error(status_code=500, detail="Failed to ensure user")
 
     async def me(self, db: AsyncSession, *, sub: str) -> MeDTO:
         """
@@ -163,7 +170,7 @@ class AuthService:
         try:
             u = await self.user_repository.get_by_sub(sub, db)
             if not u:
-                raise HTTPException(status_code=403, detail="user_not_provisioned")
+                raise Rule.USER_NOT_PROVISIONED.error(status_code=403, detail="user_not_provisioned")
 
             role_obj: RoleOut | None = None
             perms: list[str] = []
@@ -188,7 +195,7 @@ class AuthService:
             raise
         except Exception as e:
             logger.error("[AuthService] me failed: %s", e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to resolve identity")
+            raise Rule.RESOLVE_IDENTITY.error(status_code=500, detail="Failed to resolve identity")
 
     async def set_role(self, db: AsyncSession, *, sub: str, role_code: str) -> None:
         """
@@ -212,10 +219,10 @@ class AuthService:
             async with maybe_begin(db):
                 rid = await self.role_repository.get_id_by_code(role_code, db)
                 if not rid:
-                    raise HTTPException(status_code=404, detail="role_not_found")
+                    raise Rule.ROLE_NOT_FOUND.error(status_code=404, detail="role_not_found")
                 await self.user_repository.set_role_by_sub(sub, rid, db)
         except HTTPException:
             raise
         except Exception as e:
             logger.error("[AuthService] set_role failed: %s", e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to set role")
+            raise Rule.SET_ROLE.error(status_code=500, detail="Failed to set role")

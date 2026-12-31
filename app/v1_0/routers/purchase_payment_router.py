@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.core.security.realtime_auth import build_channel_id_from_auth
 from app.storage.database.db_connector import get_db
@@ -50,7 +51,7 @@ async def create_purchase_payment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.CREATE_PURCHASE_PAYMENT.error(
             status_code=500,
             detail="Failed to create purchase payment",
         )
@@ -90,13 +91,13 @@ async def delete_purchase_payment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.DELETE_PURCHASE_PAYMENT.error(
             status_code=500,
             detail="Failed to delete purchase payment",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.PURCHASE_PAYMENT_NOT_FOUND.error(
             status_code=404,
             detail="Purchase payment not found",
         )
@@ -126,4 +127,4 @@ async def list_purchase_payments(
         raise
     except Exception as e:
         logger.error(f"[PurchasePaymentRouter] list error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list purchase payments")
+        raise Rule.LIST_PURCHASE_PAYMENTS.error(status_code=500, detail="Failed to list purchase payments")

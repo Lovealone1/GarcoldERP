@@ -1,10 +1,16 @@
+"""Reglas de negocio.
+
+La factura requiere venta, cliente y empresa existentes. El régimen de la
+empresa debe corresponder a uno de los valores fiscales admitidos.
+"""
+
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from zoneinfo import ZoneInfo
 
+from app.core.error_rules import Rule
 from app.v1_0.entities import (
     CompanyDTO,
     CustomerDTO,
@@ -83,11 +89,11 @@ class InvoiceService:
         """
         sale = await self.sale_repository.get_by_id(sale_id, session=db)
         if not sale:
-            raise HTTPException(status_code=404, detail="Sale not found")
+            raise Rule.SALE_NOT_FOUND.error(status_code=404, detail="Sale not found")
 
         customer = await self.customer_repository.get_by_id(sale.customer_id, session=db)
         if not customer:
-            raise HTTPException(status_code=404, detail="Customer not found")
+            raise Rule.CUSTOMER_NOT_FOUND.error(status_code=404, detail="Customer not found")
 
         customer_dto = CustomerDTO(
             id=customer.id,
@@ -130,13 +136,13 @@ class InvoiceService:
 
         company = await self.company_repository.get_by_id(self.company_id, session=db)
         if not company:
-            raise HTTPException(status_code=404, detail="Company not found")
+            raise Rule.COMPANY_NOT_FOUND.error(status_code=404, detail="Company not found")
 
         raw = (company.regimen or "").strip().upper().replace(" ", "_")
         try:
             regimen_enum = Regimen(raw)
         except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid regimen: {company.regimen!r}")
+            raise Rule.TAX_REGIME.error(status_code=400)
 
         company_dto = CompanyDTO(
             id=company.id,

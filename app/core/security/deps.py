@@ -2,8 +2,9 @@ from dataclasses import dataclass
 from typing import Any, Dict, Set, Optional
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import Header, HTTPException, status
+from fastapi import Header, status
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import async_session
 from app.core.security.jwt import verify_token
 from app.v1_0.models import User,Role
@@ -57,7 +58,7 @@ class AuthDeps:
         want = set(codes)
         async def _check(ctx: AuthContext):
             if want and not (want & ctx.permissions):
-                raise PermissionError("forbidden")
+                raise Rule.ACCESS_DENIED.error(403, "forbidden")
             return True
         return _check
 
@@ -102,8 +103,7 @@ async def get_auth_context(
     try:
         async with async_session() as db:
             return await auth_deps.context(db, authorization)
-    except ValueError as e:
-        raise HTTPException(
+    except ValueError:
+        raise Rule.AUTH_INVALID.error(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
         )

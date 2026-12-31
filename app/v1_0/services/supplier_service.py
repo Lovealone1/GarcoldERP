@@ -1,9 +1,16 @@
+"""Reglas de negocio.
+
+Las operaciones individuales requieren un proveedor existente.
+Las consultas de colección pueden devolver una lista vacía.
+"""
+
 from typing import List, Dict, Any, Optional
 from math import ceil
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.v1_0.schemas import SupplierCreate
 from app.v1_0.repositories import SupplierRepository
 from app.v1_0.entities import SupplierDTO, SupplierPageDTO
@@ -36,7 +43,7 @@ class SupplierService:
         """
         s = await self.supplier_repository.get_supplier_by_id(supplier_id, db)
         if not s:
-            raise HTTPException(
+            raise Rule.SUPPLIER_NOT_FOUND.error(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Supplier not found.",
             )
@@ -102,7 +109,7 @@ class SupplierService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.CREATE_SUPPLIER.error(
                 status_code=500,
                 detail="Failed to create supplier",
             )
@@ -169,7 +176,7 @@ class SupplierService:
                 f"[SupplierService] Get failed ID={supplier_id}: {e}",
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.FETCH_SUPPLIER.error(
                 status_code=500,
                 detail="Failed to fetch supplier",
             )
@@ -213,7 +220,7 @@ class SupplierService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.LIST_SUPPLIERS.error(
                 status_code=500,
                 detail="Failed to list suppliers",
             )
@@ -331,7 +338,7 @@ class SupplierService:
                 db,
             )
             if not s:
-                raise HTTPException(
+                raise Rule.SUPPLIER_NOT_FOUND.error(
                     status_code=404,
                     detail="Supplier not found.",
                 )
@@ -363,7 +370,7 @@ class SupplierService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.UPDATE_SUPPLIER.error(
                 status_code=500,
                 detail="Failed to update supplier",
             )
@@ -426,7 +433,7 @@ class SupplierService:
                 db,
             )
             if not existed:
-                raise HTTPException(
+                raise Rule.SUPPLIER_NOT_FOUND.error(
                     status_code=404,
                     detail="Supplier not found.",
                 )
@@ -449,7 +456,7 @@ class SupplierService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.DELETE_SUPPLIER.error(
                 status_code=500,
                 detail="Failed to delete supplier",
             )

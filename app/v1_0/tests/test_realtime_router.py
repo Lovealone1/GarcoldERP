@@ -72,7 +72,7 @@ class TestWebsocketAuth:
 
         await websocket_realtime(ws)
 
-        ws.close.assert_awaited_once_with(code=status.WS_1008_POLICY_VIOLATION)
+        ws.close.assert_awaited_once_with(code=status.WS_1008_POLICY_VIOLATION, reason="Missing token")
         ws.accept.assert_not_awaited()
 
     async def test_rejects_an_invalid_token(self, mocker):

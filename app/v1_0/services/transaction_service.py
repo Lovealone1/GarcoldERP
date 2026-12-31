@@ -1,3 +1,10 @@
+"""Reglas de negocio.
+
+Las operaciones manuales requieren banco y tipo existentes. Ingreso suma
+fondos y Retiro requiere fondos suficientes. Para revertir un ingreso o
+abono se comprueba que el banco pueda devolver los fondos.
+"""
+
 from datetime import datetime
 from math import ceil
 from decimal import Decimal
@@ -7,6 +14,7 @@ import re
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.core.realtime import publish_realtime_event
 from app.v1_0.schemas import TransactionCreate
@@ -94,7 +102,7 @@ class TransactionService:
         """
         type_id = payload.type_id
         if type_id is None:
-            raise HTTPException(
+            raise Rule.TRANSACTION_TYPE_REQUIRED.error(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="type_id is required.",
             )
@@ -107,14 +115,14 @@ class TransactionService:
                 session=db,
             )
             if not bank:
-                raise HTTPException(
+                raise Rule.BANK_NOT_FOUND.error(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Bank not found.",
                 )
 
             tx_type = await self.type_repo.get_by_id(type_id, session=db)
             if not tx_type:
-                raise HTTPException(
+                raise Rule.TRANSACTION_TYPE_NOT_FOUND.error(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Transaction type not found.",
                 )
@@ -126,13 +134,13 @@ class TransactionService:
                 new_balance = current_balance + amount
             elif kind == "retiro":
                 if amount > current_balance:
-                    raise HTTPException(
+                    raise Rule.BANK_FUNDS.error(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Insufficient funds.",
                     )
                 new_balance = current_balance - amount
             else:
-                raise HTTPException(
+                raise Rule.TRANSACTION_TYPE_UNSUPPORTED.error(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Unsupported transaction type. Use 'Ingreso' or 'Retiro'.",
                 )
@@ -170,7 +178,7 @@ class TransactionService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.CREATE_TRANSACTION.error(
                 status_code=500,
                 detail="Failed to create transaction",
             )
@@ -432,7 +440,7 @@ class TransactionService:
             session=db,
         )
         if not bank:
-            raise HTTPException(
+            raise Rule.BANK_NOT_FOUND.error(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Banco {tx.bank_id} no encontrado",
             )
@@ -446,13 +454,13 @@ class TransactionService:
             session=db,
         )
         if not customer:
-            raise HTTPException(
+            raise Rule.CUSTOMER_NOT_FOUND.error(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f'Cliente con nombre exacto "{nombre}" no encontrado',
             )
 
         if (bank.balance or 0.0) < amount:
-            raise HTTPException(
+            raise Rule.PAYMENT_REVERSAL_FUNDS.error(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     "Saldo insuficiente para revertir abono "
@@ -521,7 +529,7 @@ class TransactionService:
                 session=db,
             )
             if not tx_type:
-                raise HTTPException(
+                raise Rule.TRANSACTION_TYPE_NOT_FOUND.error(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Tipo de transacción {tx.type_id} no encontrado",
                 )
@@ -531,7 +539,7 @@ class TransactionService:
                 session=db,
             )
             if not bank:
-                raise HTTPException(
+                raise Rule.BANK_NOT_FOUND.error(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Banco {tx.bank_id} no encontrado",
                 )
@@ -541,7 +549,7 @@ class TransactionService:
 
             if tname == "ingreso":
                 if float(bank.balance or 0.0) < amount:
-                    raise HTTPException(
+                    raise Rule.INCOME_REVERSAL_FUNDS.error(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail=(
                             "Saldo insuficiente para revertir ingreso "
@@ -580,7 +588,7 @@ class TransactionService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.DELETE_TRANSACTION.error(
                 status_code=500,
                 detail="Failed to delete transaction",
             )

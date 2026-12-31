@@ -11,6 +11,8 @@ from fastapi import (
 from dependency_injector.wiring import inject, Provide
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
+from app.core.logger import logger
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.v1_0.schemas.auth_admin import (
@@ -51,8 +53,8 @@ async def list_users(
         )
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)
 
 @router.post(
     "/invite",
@@ -70,8 +72,8 @@ async def invite_user(
         return AdminUserOut(**data)
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)
 
 @router.post(
     "/create",
@@ -89,8 +91,8 @@ async def create_user(
         return AdminUserOut(**data)
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)
 
 @router.delete(
     "/{user_id}",
@@ -106,8 +108,8 @@ async def delete_user(
         await service.delete(user_id)
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)
     
 @router.patch("/users/{sub}/role", status_code=status.HTTP_204_NO_CONTENT)
 @inject
@@ -119,8 +121,8 @@ async def set_user_role_by_sub(
 ):
     try:
         await svc.set_role_by_sub(sub=sub, role_id=body.role_id, db=db)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)
 
 @router.put(
     "/{user_id}",
@@ -154,10 +156,12 @@ async def update_user(
         return AdminUserOut(**updated)
     except HTTPException:
         raise
-    except Exception as e:
-        try: await db.rollback()
-        except: pass
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        try:
+            await db.rollback()
+        except Exception as rollback_error:
+            logger.error("admin_user_rollback error=%s", type(rollback_error).__name__)
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)
 
 @router.get(
     "/users/local",
@@ -174,8 +178,8 @@ async def list_local_users(
         return await svc.list_users_full(db=db)
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)
 
 
 @router.get(
@@ -192,12 +196,12 @@ async def get_user_by_sub(
 ):
     try:
         return await svc.get_user_full_by_sub(sub=sub, db=db)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError:
+        raise Rule.USER_NOT_FOUND.error(status_code=404)
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)
 
 
 @router.patch(
@@ -214,9 +218,9 @@ async def set_user_active(
 ):
     try:
         await svc.set_active_by_sub(sub=sub, is_active=body.is_active, db=db)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError:
+        raise Rule.USER_NOT_FOUND.error(status_code=404)
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    except Exception:
+        raise Rule.ADMIN_PROVIDER.error(status_code=502)

@@ -9,6 +9,14 @@ from app.v1_0.repositories import RoleRepository
 from app.v1_0.schemas import CreateUserIn, InviteUserIn, UpdateUserIn
 
 
+class AdminProviderError(RuntimeError):
+    """Retain the provider operation and HTTP status without copying user data."""
+
+    def __init__(self, operation: str, upstream_status: int):
+        self.upstream_status = upstream_status
+        super().__init__(f"{operation} [{upstream_status}]")
+
+
 class SupabaseAdminService:
     """Admin helper for Supabase Auth REST endpoints."""
 
@@ -60,7 +68,7 @@ class SupabaseAdminService:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.get(url, headers=self.headers)
         if r.status_code >= 300:
-            raise RuntimeError(f"supabase_admin_get_user_failed[{r.status_code}]: {r.text}")
+            raise AdminProviderError("supabase_admin_get_user_failed", r.status_code)
 
         data: Any = r.json()
         if isinstance(data, dict):
@@ -110,7 +118,7 @@ class SupabaseAdminService:
                 params=params,
             )
         if r.status_code >= 300:
-            raise RuntimeError(f"supabase_admin_list_users_failed[{r.status_code}]: {r.text}")
+            raise AdminProviderError("supabase_admin_list_users_failed", r.status_code)
 
         payload = r.json()
 
@@ -124,12 +132,12 @@ class SupabaseAdminService:
             elif isinstance(payload.get("items"), dict) and isinstance(payload["items"].get("users"), list):
                 src = payload["items"]["users"]
             else:
-                raise RuntimeError("supabase_admin_unexpected_payload: " + str(payload)[:600])
+                raise RuntimeError("supabase_admin_unexpected_payload")
         else:
             raise RuntimeError(f"supabase_admin_unexpected_type: {type(payload).__name__}")
 
         if any(not isinstance(x, dict) for x in src):
-            raise RuntimeError("supabase_admin_unexpected_item_type: " + str(src[:3])[:600])
+            raise RuntimeError("supabase_admin_unexpected_item_type")
 
         mapped = [self._normalize_user(cast(Dict[str, Any], u)) for u in src]
 
@@ -171,11 +179,11 @@ class SupabaseAdminService:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post(f"{self.base}/auth/v1/invite", headers=self.headers, json=payload)
         if r.status_code >= 300:
-            raise RuntimeError(f"supabase_admin_invite_failed[{r.status_code}]: {r.text}")
+            raise AdminProviderError("supabase_admin_invite_failed", r.status_code)
         data = r.json()
         user = data.get("user") or data
         if not isinstance(user, dict):
-            raise RuntimeError("supabase_admin_invite_unexpected_payload: " + str(data)[:600])
+            raise RuntimeError("supabase_admin_invite_unexpected_payload")
         return self._normalize_user(user)
 
     async def create(self, body: CreateUserIn) -> Dict[str, Any]:
@@ -201,11 +209,11 @@ class SupabaseAdminService:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post(f"{self.base}/auth/v1/admin/users", headers=self.headers, json=payload)
         if r.status_code >= 300:
-            raise RuntimeError(f"supabase_admin_create_failed[{r.status_code}]: {r.text}")
+            raise AdminProviderError("supabase_admin_create_failed", r.status_code)
         data = r.json()
         user = data.get("user") or data
         if not isinstance(user, dict):
-            raise RuntimeError("supabase_admin_create_unexpected_payload: " + str(data)[:600])
+            raise RuntimeError("supabase_admin_create_unexpected_payload")
         return self._normalize_user(user)
 
     async def delete(self, user_id: str) -> Dict[str, Any]:
@@ -228,7 +236,7 @@ class SupabaseAdminService:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.delete(url, headers=self.headers)
         if r.status_code >= 300:
-            raise RuntimeError(f"supabase_admin_delete_failed[{r.status_code}]: {r.text}")
+            raise AdminProviderError("supabase_admin_delete_failed", r.status_code)
         return {"id": user_id, "deleted": True}
 
     async def update(self, user_id: str, body: UpdateUserIn) -> Dict[str, Any]:
@@ -282,12 +290,12 @@ class SupabaseAdminService:
                 json=payload,
             )
         if r.status_code >= 300:
-            raise RuntimeError(f"supabase_admin_update_failed[{r.status_code}]: {r.text}")
+            raise AdminProviderError("supabase_admin_update_failed", r.status_code)
 
         data = r.json()
         user = data.get("user") or data
         if not isinstance(user, dict):
-            raise RuntimeError("supabase_admin_update_unexpected_payload: " + str(data)[:600])
+            raise RuntimeError("supabase_admin_update_unexpected_payload")
         return self._normalize_user(user)
 
     async def set_role_metadata_dynamic(
@@ -350,7 +358,7 @@ class SupabaseAdminService:
                 json=payload,
             )
         if r.status_code >= 300:
-            raise RuntimeError(f"supabase_admin_set_role_failed[{r.status_code}]: {r.text}")
+            raise AdminProviderError("supabase_admin_set_role_failed", r.status_code)
 
         data = r.json()
         user = data.get("user") or data

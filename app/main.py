@@ -6,6 +6,7 @@ from typing import cast
 from fastapi import FastAPI, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.error_handlers import install_error_handlers
 from app.core.http_cache import NoStoreCacheMiddleware
 from app.core.settings import settings
 from app.core.logger import logger
@@ -73,7 +74,7 @@ def create_app() -> FastAPI:
     try:
         container.wire(packages=["app.v1_0"])
     except Exception:
-        pass
+        logger.exception("Dependency wiring failed during startup")
 
     app = FastAPI(
         title=settings.APP_NAME,
@@ -85,6 +86,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    install_error_handlers(app)
     app.state.container = container
 
     origins = settings.CORS_ORIGINS_LIST
@@ -102,6 +104,7 @@ def create_app() -> FastAPI:
         allow_credentials=allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Error-ID"],
     )
 
     base_router = APIRouter(prefix=API_PREFIX)

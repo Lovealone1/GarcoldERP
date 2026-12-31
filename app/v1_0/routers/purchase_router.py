@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Depends, Body, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.core.security.realtime_auth import build_channel_id_from_auth
 from app.storage.database.db_connector import get_db
@@ -70,7 +71,7 @@ async def finalize_purchase(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.FINALIZE_PURCHASE.error(
             status_code=500,
             detail="Failed to finalize purchase",
         )
@@ -142,7 +143,7 @@ async def get_purchase(
         raise
     except Exception as e:
         logger.error(f"[PurchaseRouter] get_purchase error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch purchase")
+        raise Rule.FETCH_PURCHASE.error(status_code=500, detail="Failed to fetch purchase")
 
 
 @router.get(
@@ -185,7 +186,7 @@ async def list_purchases(
         raise
     except Exception as e:
         logger.error(f"[PurchaseRouter] list_purchases error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list purchases")
+        raise Rule.LIST_PURCHASES.error(status_code=500, detail="Failed to list purchases")
 
 
 @router.get(
@@ -208,7 +209,7 @@ async def list_purchase_items(
         raise
     except Exception as e:
         logger.error(f"[PurchaseRouter] list_purchase_items error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list purchase items")
+        raise Rule.LIST_PURCHASE_ITEMS.error(status_code=500, detail="Failed to list purchase items")
 
 
 @router.delete(
@@ -247,7 +248,7 @@ async def delete_purchase(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.DELETE_PURCHASE.error(
             status_code=500,
             detail="Failed to delete purchase",
         )

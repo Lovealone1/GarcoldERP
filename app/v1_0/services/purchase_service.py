@@ -1,9 +1,16 @@
+"""Reglas de negocio.
+
+Cada línea requiere un producto existente, cantidad positiva y precio positivo.
+La compra suma unidades al inventario. Al contado se descuenta el total del
+banco. A crédito se deja pendiente el total para abonos posteriores.
+"""
+
 from typing import Optional, List, Dict, Any
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime
 from math import ceil
 
+from app.core.error_rules import Rule
 from app.core.logger import logger 
 from app.v1_0.repositories import (
     PurchaseRepository,
@@ -116,15 +123,15 @@ class PurchaseService:
             )
 
             total_amount = 0.0
-            for it in items:
+            for idx, it in enumerate(items, start=1):
                 product = await self.product_repository.get_by_id(
                     it.product_id,
                     session=db,
                 )
                 if not product:
-                    raise HTTPException(
+                    raise Rule.PRODUCT_NOT_FOUND.error(
                         status_code=404,
-                        detail=f"Product {it.product_id} not found",
+                        detail=f"Product {it.product_id} not found", item=idx,
                     )
                 total_amount += it.total
 
@@ -262,7 +269,7 @@ class PurchaseService:
             HTTPException: If cart is empty or any item has invalid data.
         """
         if not cart:
-            raise HTTPException(status_code=400, detail="Cart is empty")
+            raise Rule.CART_EMPTY.error(status_code=400, detail="Cart is empty")
 
         items: List[PurchaseItemDTO] = []
         for idx, raw in enumerate(cart, start=1):
@@ -270,21 +277,21 @@ class PurchaseService:
                 product_id = int(raw["product_id"])
                 quantity = int(raw["quantity"])
                 unit_price = float(raw["unit_price"])
-            except Exception:
-                raise HTTPException(
+            except (KeyError, TypeError, ValueError, OverflowError):
+                raise Rule.ITEM_INVALID.error(
                     status_code=400,
-                    detail=f"Item #{idx} has invalid types",
+                    detail=f"Item #{idx} has invalid types", item=idx,
                 )
 
             if quantity <= 0:
-                raise HTTPException(
+                raise Rule.ITEM_QUANTITY.error(
                     status_code=400,
-                    detail=f"Item #{idx}: quantity must be > 0",
+                    detail=f"Item #{idx}: quantity must be > 0", item=idx,
                 )
             if unit_price <= 0:
-                raise HTTPException(
+                raise Rule.ITEM_PRICE.error(
                     status_code=400,
-                    detail=f"Item #{idx}: unit_price must be > 0",
+                    detail=f"Item #{idx}: unit_price must be > 0", item=idx,
                 )
 
             total = quantity * unit_price
@@ -316,7 +323,7 @@ class PurchaseService:
         """
         p = await self.purchase_repository.get_by_id(purchase_id, session=db)
         if not p:
-            raise HTTPException(status_code=404, detail="Purchase not found")
+            raise Rule.PURCHASE_NOT_FOUND.error(status_code=404, detail="Purchase not found")
 
         supplier = await self.supplier_repository.get_by_id(p.supplier_id, session=db)
         bank = await self.bank_repository.get_by_id(p.bank_id, session=db)
@@ -376,7 +383,7 @@ class PurchaseService:
                 session=db,
             )
             if not p:
-                raise HTTPException(
+                raise Rule.PURCHASE_NOT_FOUND.error(
                     status_code=404,
                     detail="Purchase not found",
                 )
@@ -592,7 +599,7 @@ class PurchaseService:
         async with maybe_begin(db):
             p = await self.purchase_repository.get_by_id(purchase_id, session=db)
             if not p:
-                raise HTTPException(status_code=404, detail="Purchase not found")
+                raise Rule.PURCHASE_NOT_FOUND.error(status_code=404, detail="Purchase not found")
 
             details = await self.purchase_item_repository.get_by_purchase_id(purchase_id, session=db)
 

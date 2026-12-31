@@ -30,7 +30,7 @@ async def get_ws_identity(websocket: WebSocket) -> WsIdentity:
         logger.warning("[WS_AUTH] missing token")
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION,
-            reason="Missing token",
+            reason="Falta el token de acceso",
         )
 
     try:
@@ -39,14 +39,14 @@ async def get_ws_identity(websocket: WebSocket) -> WsIdentity:
         logger.warning("[WS_AUTH] invalid token")
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION,
-            reason="Invalid token",
+            reason="La sesión no es válida o expiró",
         )
 
     sub = claims.get("sub")
     if not sub:
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION,
-            reason="Missing sub",
+            reason="El token no identifica al usuario",
         )
 
     async with async_session() as db:
@@ -55,7 +55,7 @@ async def get_ws_identity(websocket: WebSocket) -> WsIdentity:
     if not user:
         raise WebSocketException(
             code=status.WS_1008_POLICY_VIOLATION,
-            reason="User not provisioned",
+            reason="Usuario sin acceso habilitado",
         )
 
     return WsIdentity(sub=sub, user_id=str(user.external_sub or user.id))

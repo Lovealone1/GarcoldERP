@@ -1,9 +1,17 @@
+"""Reglas de negocio.
+
+Un código de barras no puede pertenecer a otro producto. Los ajustes de
+inventario requieren cantidades positivas. La salida no puede dejar
+existencias negativas. Un producto ausente se distingue de uno sin stock.
+"""
+
 from typing import List, Dict, Any, Optional
 from math import ceil
 from datetime import date
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.v1_0.repositories import ProductRepository
 from app.v1_0.schemas import ProductUpsert
@@ -32,7 +40,7 @@ class ProductService:
         """
         p = await self.product_repository.get_product_by_id(product_id, db)
         if not p:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
+            raise Rule.PRODUCT_NOT_FOUND.error(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
         return p
 
     async def create(
@@ -72,7 +80,7 @@ class ProductService:
                     db,
                 )
                 if existing:
-                    raise HTTPException(
+                    raise Rule.BARCODE_IN_USE.error(
                         status_code=409,
                         detail="Barcode already in use for another product",
                     )
@@ -106,7 +114,7 @@ class ProductService:
         except Exception as e:
             await db.rollback()
             logger.error("[ProductService] Create failed: %s", e, exc_info=True)
-            raise HTTPException(
+            raise Rule.CREATE_PRODUCT.error(
                 status_code=500,
                 detail="Failed to create product",
             )
@@ -168,7 +176,7 @@ class ProductService:
             raise
         except Exception as e:
             logger.error(f"[ProductService] Get failed ID={product_id}: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to fetch product")
+            raise Rule.FETCH_PRODUCT.error(status_code=500, detail="Failed to fetch product")
 
     async def list_all(self, db: AsyncSession) -> List[ProductDTO]:
         """
@@ -202,7 +210,7 @@ class ProductService:
             ]
         except Exception as e:
             logger.error(f"[ProductService] List failed: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to list products")
+            raise Rule.LIST_PRODUCTS.error(status_code=500, detail="Failed to list products")
 
     #: Upper bound on client-supplied page_size.
     MAX_PAGE_SIZE = 100
@@ -310,7 +318,7 @@ class ProductService:
                     db,
                 )
                 if existing and existing.id != product_id:
-                    raise HTTPException(
+                    raise Rule.BARCODE_IN_USE.error(
                         status_code=409,
                         detail="Barcode already in use for another product",
                     )
@@ -321,7 +329,7 @@ class ProductService:
                 db,
             )
             if not p:
-                raise HTTPException(
+                raise Rule.PRODUCT_NOT_FOUND.error(
                     status_code=404,
                     detail="Product not found.",
                 )
@@ -356,7 +364,7 @@ class ProductService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.UPDATE_PRODUCT.error(
                 status_code=500,
                 detail="Failed to update product",
             )
@@ -413,7 +421,7 @@ class ProductService:
         async def _run() -> bool:
             ok = await self.product_repository.delete_product(product_id, db)
             if not ok:
-                raise HTTPException(
+                raise Rule.PRODUCT_NOT_FOUND.error(
                     status_code=404,
                     detail="Product not found.",
                 )
@@ -436,7 +444,7 @@ class ProductService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.DELETE_PRODUCT.error(
                 status_code=500,
                 detail="Failed to delete product",
             )
@@ -494,7 +502,7 @@ class ProductService:
         async def _run() -> ProductDTO:
             p = await self.product_repository.toggle_active(product_id, db)
             if not p:
-                raise HTTPException(
+                raise Rule.PRODUCT_NOT_FOUND.error(
                     status_code=404,
                     detail="Product not found.",
                 )
@@ -528,7 +536,7 @@ class ProductService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.TOGGLE_PRODUCT_STATE.error(
                 status_code=500,
                 detail="Failed to toggle product state",
             )
@@ -573,13 +581,13 @@ class ProductService:
                 - 500 if the operation fails.
         """
         if amount <= 0:
-            raise HTTPException(status_code=400, detail="Amount must be greater than zero.")
+            raise Rule.QUANTITY_POSITIVE.error(status_code=400, detail="Amount must be greater than zero.")
         logger.info(f"[ProductService] Increase quantity ID={product_id} by {amount}")
         try:
             async with maybe_begin(db):
                 p = await self.product_repository.increase_quantity(product_id, amount, db)
             if not p:
-                raise HTTPException(status_code=404, detail="Product not found.")
+                raise Rule.PRODUCT_NOT_FOUND.error(status_code=404, detail="Product not found.")
             return ProductDTO(
                 id=p.id,
                 reference=p.reference,
@@ -594,7 +602,7 @@ class ProductService:
             raise
         except Exception as e:
             logger.error(f"[ProductService] Increase quantity failed: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to increase quantity")
+            raise Rule.INCREASE_QUANTITY.error(status_code=500, detail="Failed to increase quantity")
 
     async def decrease_quantity(self, product_id: int, amount: int, db: AsyncSession) -> ProductDTO:
         """
@@ -615,16 +623,16 @@ class ProductService:
                 - 500 if the operation fails.
         """
         if amount <= 0:
-            raise HTTPException(status_code=400, detail="Amount must be greater than zero.")
+            raise Rule.QUANTITY_POSITIVE.error(status_code=400, detail="Amount must be greater than zero.")
         logger.info(f"[ProductService] Decrease quantity ID={product_id} by {amount}")
         try:
             async with maybe_begin(db):
                 p = await self._require(product_id, db)
                 if (p.quantity or 0) < amount:
-                    raise HTTPException(status_code=400, detail="Insufficient quantity.")
+                    raise Rule.STOCK_SHORTAGE.error(status_code=400, detail="Insufficient quantity.")
                 p = await self.product_repository.decrease_quantity(product_id, amount, db)
             if not p:
-                raise HTTPException(status_code=404, detail="Product not found.")
+                raise Rule.PRODUCT_NOT_FOUND.error(status_code=404, detail="Product not found.")
             return ProductDTO(
                 id=p.id,
                 reference=p.reference,
@@ -639,7 +647,7 @@ class ProductService:
             raise
         except Exception as e:
             logger.error(f"[ProductService] Decrease quantity failed: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to decrease quantity")
+            raise Rule.DECREASE_QUANTITY.error(status_code=500, detail="Failed to decrease quantity")
 
     async def top_products_by_quantity(
         self, *, date_from: date, date_to: date, db: AsyncSession, limit: Optional[int] = None
@@ -669,7 +677,7 @@ class ProductService:
                 )
         except Exception as e:
             logger.error(f"[ProductService] Top products failed: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to compute top products")
+            raise Rule.COMPUTE_TOP_PRODUCTS.error(status_code=500, detail="Failed to compute top products")
 
     async def sold_products_in_range(
         self,
@@ -704,7 +712,7 @@ class ProductService:
                 )
         except Exception as e:
             logger.error(f"[ProductService] Sold products failed: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to fetch sold products")
+            raise Rule.FETCH_SOLD_PRODUCTS.error(status_code=500, detail="Failed to fetch sold products")
 
     async def get_by_barcode(self, barcode: str, db: AsyncSession) -> ProductDTO | None:
         """

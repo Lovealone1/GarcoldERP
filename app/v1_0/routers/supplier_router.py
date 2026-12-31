@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, Body, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.core.logger import logger
@@ -50,7 +51,7 @@ async def create_supplier(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.CREATE_SUPPLIER.error(
             status_code=500,
             detail="Failed to create supplier",
         )
@@ -73,7 +74,7 @@ async def get_supplier(
         raise
     except Exception as e:
         logger.error(f"[SupplierRouter] get error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch supplier")
+        raise Rule.FETCH_SUPPLIER.error(status_code=500, detail="Failed to fetch supplier")
 
 @router.get(
     "",
@@ -92,7 +93,7 @@ async def list_suppliers(
         raise
     except Exception as e:
         logger.error(f"[SupplierRouter] list_all error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list suppliers")
+        raise Rule.LIST_SUPPLIERS.error(status_code=500, detail="Failed to list suppliers")
 
 @router.get(
     "/page",
@@ -118,7 +119,7 @@ async def list_suppliers_paginated(
         raise
     except Exception as e:
         logger.error(f"[SupplierRouter] list_paginated error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list suppliers")
+        raise Rule.LIST_SUPPLIERS.error(status_code=500, detail="Failed to list suppliers")
 
 @router.patch(
     "/by-id/{supplier_id}",
@@ -157,7 +158,7 @@ async def update_supplier(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.UPDATE_SUPPLIER.error(
             status_code=500,
             detail="Failed to update supplier",
         )
@@ -197,13 +198,13 @@ async def delete_supplier(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.DELETE_SUPPLIER.error(
             status_code=500,
             detail="Failed to delete supplier",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.SUPPLIER_NOT_FOUND.error(
             status_code=404,
             detail="Supplier not found",
         )

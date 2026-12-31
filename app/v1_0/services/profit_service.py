@@ -1,10 +1,16 @@
+"""Reglas de negocio.
+
+La consulta individual por venta requiere un registro de utilidad.
+Una consulta de colección puede no tener resultados.
+"""
+
 from datetime import datetime
 from math import ceil
 from typing import List
 
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.v1_0.entities import ProfitDTO, ProfitItemDTO, ProfitPageDTO
 from app.v1_0.models import Profit
 from app.v1_0.repositories import (
@@ -120,7 +126,7 @@ class ProfitService:
         async with maybe_begin(db):
             profit = await self.profit_repository.get_by_sale(sale_id=sale_id, session=db)
             if not profit:
-                raise HTTPException(status_code=404, detail="Profit not found for the given sale.")
+                raise Rule.SALE_PROFIT_NOT_FOUND.error(status_code=404, detail="Profit not found for the given sale.")
             return profit
 
     async def get_details_by_sale(self, sale_id: int, db: AsyncSession) -> List[ProfitItemDTO]:

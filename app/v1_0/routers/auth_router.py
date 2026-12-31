@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, Header, status, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 
@@ -50,7 +51,7 @@ async def sync_self(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail="Failed to sync user")
+        raise Rule.SYNC_USER.error(status_code=500, detail="Failed to sync user")
 
 
 @router.get(
@@ -71,11 +72,11 @@ async def me(
         sub = claims.get("sub")
 
         if not isinstance(sub, str) or not sub:
-            raise HTTPException(status_code=401, detail="sub missing")
+            raise Rule.AUTH_SUBJECT.error(status_code=401, detail="sub missing")
 
         me_obj = await auth_service.me(db, sub=sub)
         return me_obj
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail="Failed to resolve identity")
+        raise Rule.RESOLVE_IDENTITY.error(status_code=500, detail="Failed to resolve identity")

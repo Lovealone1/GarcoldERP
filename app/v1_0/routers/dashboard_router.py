@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query, Body, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.core.logger import logger
@@ -49,4 +50,4 @@ async def get_final_dashboard_report(
         raise
     except Exception as e:
         logger.error(f"[DashboardRouter] final_report error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to generate dashboard report")
+        raise Rule.GENERATE_DASHBOARD_REPORT.error(status_code=500, detail="Failed to generate dashboard report")

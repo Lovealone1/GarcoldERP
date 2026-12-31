@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.core.logger import logger
@@ -32,7 +33,7 @@ async def list_role_permissions(
         return await svc.list_for_role(db, role_id)
     except Exception as e:
         logger.error(f"[RolePermRouter] list error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list permissions")
+        raise Rule.LIST_PERMISSIONS.error(status_code=500, detail="Failed to list permissions")
 
 @router.patch(
     "/{role_id}/permissions/{code}",
@@ -56,7 +57,7 @@ async def set_permission_state(
         raise
     except Exception as e:
         logger.error(f"[RolePermRouter] set_state error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to update state")
+        raise Rule.UPDATE_STATE.error(status_code=500, detail="Failed to update state")
 
 @router.post(
     "/{role_id}/permissions:bulk-set",
@@ -79,7 +80,7 @@ async def bulk_set_permissions(
         raise
     except Exception as e:
         logger.error(f"[RolePermRouter] bulk_set error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to bulk set")
+        raise Rule.BULK_SET.error(status_code=500, detail="Failed to bulk set")
 
 @router.get("/", response_model=List[RoleDTO], summary="List roles")
 @inject

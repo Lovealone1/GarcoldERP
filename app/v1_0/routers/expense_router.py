@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.core.security.realtime_auth import build_channel_id_from_auth
 from app.storage.database.db_connector import get_db
@@ -47,7 +48,7 @@ async def create_expense(
         raise
     except Exception as e:
         logger.error("[ExpenseRouter] create error: %s", e, exc_info=True)
-        raise HTTPException(
+        raise Rule.CREATE_EXPENSE.error(
             status_code=500,
             detail="Failed to create expense",
         )
@@ -80,13 +81,13 @@ async def delete_expense(
         raise
     except Exception as e:
         logger.error("[ExpenseRouter] delete error: %s", e, exc_info=True)
-        raise HTTPException(
+        raise Rule.DELETE_EXPENSE.error(
             status_code=500,
             detail="Failed to delete expense",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.EXPENSE_NOT_FOUND.error(
             status_code=404,
             detail="Expense not found",
         )
@@ -134,7 +135,7 @@ async def list_expenses_paginated(
         raise
     except Exception as e:
         logger.error(f"[ExpenseRouter] list_paginated error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list expenses")
+        raise Rule.LIST_EXPENSES.error(status_code=500, detail="Failed to list expenses")
 
 
 @router.get(

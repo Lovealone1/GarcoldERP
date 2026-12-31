@@ -1,8 +1,15 @@
+"""Reglas de negocio.
+
+Solo se abona a una compra a crédito con saldo. El importe debe ser positivo,
+no exceder la deuda y estar cubierto por el banco. El pago reduce el saldo
+pendiente y los fondos del banco. La eliminación revierte el movimiento.
+"""
+
 from datetime import datetime
 from typing import List, Optional
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.utils.date_utils import now_colombian_time
 from app.v1_0.schemas import PurchasePaymentCreate, TransactionCreate
@@ -82,7 +89,7 @@ class PurchasePaymentService:
                 session=db,
             )
             if not purchase:
-                raise HTTPException(
+                raise Rule.PURCHASE_NOT_FOUND.error(
                     status_code=404,
                     detail="Purchase not found.",
                 )
@@ -92,7 +99,7 @@ class PurchasePaymentService:
                 session=db,
             )
             if not status_row or (status_row.name or "").lower() != "compra credito":
-                raise HTTPException(
+                raise Rule.CREDIT_PURCHASE_REQUIRED.error(
                     status_code=400,
                     detail="Only credit purchases can receive payments.",
                 )
@@ -101,15 +108,16 @@ class PurchasePaymentService:
             amount = float(payload.amount or 0.0)
 
             if remaining <= 0:
-                raise HTTPException(
+                raise Rule.PURCHASE_SETTLED.error(
                     status_code=400,
                     detail="Purchase has no pending balance.",
                 )
 
             if amount <= 0 or amount > remaining:
-                raise HTTPException(
+                raise Rule.PAYMENT_OUT_OF_RANGE.error(
                     status_code=400,
                     detail="Invalid amount or exceeds pending balance.",
+                    requested=amount, pending=remaining,
                 )
 
             bank = await self.bank_repository.get_by_id(
@@ -117,13 +125,13 @@ class PurchasePaymentService:
                 session=db,
             )
             if not bank:
-                raise HTTPException(
+                raise Rule.BANK_NOT_FOUND.error(
                     status_code=404,
                     detail="Bank not found.",
                 )
 
             if float(bank.balance or 0.0) < amount:
-                raise HTTPException(
+                raise Rule.BANK_FUNDS.error(
                     status_code=400,
                     detail="Insufficient bank balance.",
                 )
@@ -281,7 +289,7 @@ class PurchasePaymentService:
                 session=db,
             )
             if not purchase:
-                raise HTTPException(
+                raise Rule.ASSOCIATED_PURCHASE_NOT_FOUND.error(
                     status_code=404,
                     detail="Associated purchase not found",
                 )

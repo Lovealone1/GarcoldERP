@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.utils.date_utils import Period
@@ -62,7 +63,7 @@ async def list_profits(
         raise
     except Exception as e:
         logger.error(f"[ProfitRouter] list_profits error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list profits")
+        raise Rule.LIST_PROFITS.error(status_code=500, detail="Failed to list profits")
 
 
 @router.get(
@@ -85,7 +86,7 @@ async def get_profit_by_sale(
         raise
     except Exception as e:
         logger.error(f"[ProfitRouter] get_profit_by_sale error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to get profit")
+        raise Rule.GET_PROFIT.error(status_code=500, detail="Failed to get profit")
 
     return ProfitDTO(
         id=profit.id,
@@ -115,4 +116,4 @@ async def list_profit_details_by_sale(
         raise
     except Exception as e:
         logger.error(f"[ProfitRouter] list_profit_details_by_sale error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list profit details")
+        raise Rule.LIST_PROFIT_DETAILS.error(status_code=500, detail="Failed to list profit details")

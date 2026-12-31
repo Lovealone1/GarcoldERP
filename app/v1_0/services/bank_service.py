@@ -1,7 +1,14 @@
+"""Reglas de negocio.
+
+Un banco con saldo positivo no se puede eliminar. Los incrementos y retiros
+deben ser positivos y un retiro no puede superar el saldo disponible.
+"""
+
 from typing import Optional, List
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.core.realtime import publish_realtime_event
 from app.v1_0.entities import BankDTO
@@ -61,7 +68,7 @@ class BankService:
         except Exception as e:
             await db.rollback()
             logger.error("[BankService] Failed to create bank: %s", e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to create bank")
+            raise Rule.CREATE_BANK.error(status_code=500, detail="Failed to create bank")
 
         if channel_id:
             try:
@@ -107,7 +114,7 @@ class BankService:
             )
         except Exception as e:
             logger.error("[BankService] Error fetching bank ID=%s: %s", bank_id, e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to fetch bank")
+            raise Rule.FETCH_BANK.error(status_code=500, detail="Failed to fetch bank")
 
     async def get_all_banks(self, db: AsyncSession) -> List[BankDTO]:
         """
@@ -139,7 +146,7 @@ class BankService:
             ]
         except Exception as e:
             logger.error("[BankService] Error listing banks: %s", e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to list banks")
+            raise Rule.LIST_BANKS.error(status_code=500, detail="Failed to list banks")
 
     async def update_balance(
         self,
@@ -170,7 +177,7 @@ class BankService:
         async def _run() -> BankDTO:
             bank = await self.bank_repository.update_balance(bank_id, new_balance, session=db)
             if not bank:
-                raise HTTPException(status_code=404, detail="Bank not found.")
+                raise Rule.BANK_NOT_FOUND.error(status_code=404, detail="Bank not found.")
             return BankDTO(
                 id=bank.id,
                 name=bank.name,
@@ -191,7 +198,7 @@ class BankService:
         except Exception as e:
             await db.rollback()
             logger.error("[BankService] Error updating balance ID=%s: %s", bank_id, e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to update balance")
+            raise Rule.UPDATE_BALANCE.error(status_code=500, detail="Failed to update balance")
 
         if channel_id:
             try:
@@ -230,7 +237,7 @@ class BankService:
             if not bank:
                 return False
             if float(bank.balance or 0.0) > 0.0:
-                raise HTTPException(
+                raise Rule.BANK_HAS_BALANCE.error(
                     status_code=400,
                     detail="Cannot delete a bank with balance greater than 0.",
                 )
@@ -248,7 +255,7 @@ class BankService:
         except Exception as e:
             await db.rollback()
             logger.error("[BankService] Error deleting bank ID=%s: %s", bank_id, e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to delete bank")
+            raise Rule.DELETE_BANK.error(status_code=500, detail="Failed to delete bank")
 
         if not existed:
             return False
@@ -287,16 +294,17 @@ class BankService:
         logger.info("[BankService] Decreasing balance for Bank ID=%s by %s", bank_id, amount)
 
         if amount <= 0:
-            raise HTTPException(status_code=400, detail="Amount must be greater than zero.")
+            raise Rule.AMOUNT_POSITIVE.error(status_code=400, detail="Amount must be greater than zero.")
 
         async def _run() -> BankDTO:
             bank = await self.bank_repository.get_by_id(bank_id, session=db)
             if not bank:
-                raise HTTPException(status_code=404, detail="Bank not found.")
+                raise Rule.BANK_NOT_FOUND.error(status_code=404, detail="Bank not found.")
             if float(bank.balance or 0.0) < amount:
-                raise HTTPException(
+                raise Rule.BANK_FUNDS.error(
                     status_code=400,
                     detail=f"Insufficient balance: available {bank.balance}, required {amount}",
+                    available=bank.balance, requested=amount,
                 )
 
             updated = await self.bank_repository.decrease_balance(bank_id, amount, session=db)
@@ -321,7 +329,7 @@ class BankService:
         except Exception as e:
             await db.rollback()
             logger.error("[BankService] Error decreasing balance ID=%s: %s", bank_id, e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to decrease balance")
+            raise Rule.DECREASE_BALANCE.error(status_code=500, detail="Failed to decrease balance")
 
     async def increase_balance(self, bank_id: int, amount: float, db: AsyncSession) -> BankDTO:
         """
@@ -344,12 +352,12 @@ class BankService:
         logger.info("[BankService] Increasing balance for Bank ID=%s by %s", bank_id, amount)
 
         if amount <= 0:
-            raise HTTPException(status_code=400, detail="Amount must be greater than zero.")
+            raise Rule.AMOUNT_POSITIVE.error(status_code=400, detail="Amount must be greater than zero.")
 
         async def _run() -> BankDTO:
             bank = await self.bank_repository.get_by_id(bank_id, session=db)
             if not bank:
-                raise HTTPException(status_code=404, detail="Bank not found.")
+                raise Rule.BANK_NOT_FOUND.error(status_code=404, detail="Bank not found.")
 
             updated = await self.bank_repository.increase_balance(bank_id, amount, session=db)
             return BankDTO(
@@ -373,4 +381,4 @@ class BankService:
         except Exception as e:
             await db.rollback()
             logger.error("[BankService] Error increasing balance ID=%s: %s", bank_id, e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to increase balance")
+            raise Rule.INCREASE_BALANCE.error(status_code=500, detail="Failed to increase balance")

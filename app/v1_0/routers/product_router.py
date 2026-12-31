@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Depends, Body, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.core.security.realtime_auth import build_channel_id_from_auth
 from app.storage.database.db_connector import get_db
@@ -51,7 +52,7 @@ async def create_product(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.CREATE_PRODUCT.error(
             status_code=500,
             detail="Failed to create product",
         )
@@ -76,7 +77,7 @@ async def get_product(
         raise
     except Exception as e:
         logger.error(f"[ProductRouter] get error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch product")
+        raise Rule.FETCH_PRODUCT.error(status_code=500, detail="Failed to fetch product")
 
 @router.get(
     "",
@@ -97,7 +98,7 @@ async def list_products(
         raise
     except Exception as e:
         logger.error(f"[ProductRouter] list_all error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list products")
+        raise Rule.LIST_PRODUCTS.error(status_code=500, detail="Failed to list products")
 
 @router.get(
     "/page",
@@ -125,7 +126,7 @@ async def list_products_paginated(
         raise
     except Exception as e:
         logger.error(f"[ProductRouter] list_paginated error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list products")
+        raise Rule.LIST_PRODUCTS.error(status_code=500, detail="Failed to list products")
 
 @router.patch(
     "/by-id/{product_id}",
@@ -163,7 +164,7 @@ async def update_product(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.UPDATE_PRODUCT.error(
             status_code=500,
             detail="Failed to update product",
         )
@@ -202,13 +203,13 @@ async def delete_product(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.DELETE_PRODUCT.error(
             status_code=500,
             detail="Failed to delete product",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.PRODUCT_NOT_FOUND.error(
             status_code=404,
             detail="Product not found",
         )
@@ -251,7 +252,7 @@ async def toggle_product_active(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.TOGGLE_PRODUCT_STATE.error(
             status_code=500,
             detail="Failed to toggle product state",
         )
@@ -277,7 +278,7 @@ async def increase_quantity(
         raise
     except Exception as e:
         logger.error(f"[ProductRouter] increase error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to increase quantity")
+        raise Rule.INCREASE_QUANTITY.error(status_code=500, detail="Failed to increase quantity")
 
 @router.patch(
     "/by-id/{product_id}/decrease",
@@ -300,7 +301,7 @@ async def decrease_quantity(
         raise
     except Exception as e:
         logger.error(f"[ProductRouter] decrease error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to decrease quantity")
+        raise Rule.DECREASE_QUANTITY.error(status_code=500, detail="Failed to decrease quantity")
 
 @router.get(
     "/top",
@@ -326,7 +327,7 @@ async def top_products(
         raise
     except Exception as e:
         logger.error(f"[ProductRouter] top error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to compute top products")
+        raise Rule.COMPUTE_TOP_PRODUCTS.error(status_code=500, detail="Failed to compute top products")
 
 @router.post(
     "/sold-in-range",
@@ -349,12 +350,12 @@ async def sold_in_range(
             product_ids=payload.product_ids,
         )
     except KeyError:
-        raise HTTPException(status_code=400, detail="Fields required: date_from, date_to, product_ids")
+        raise Rule.REPORT_FIELDS.error(status_code=400, detail="Fields required: date_from, date_to, product_ids")
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"[ProductRouter] sold_in_range error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch sold products")
+        raise Rule.FETCH_SOLD_PRODUCTS.error(status_code=500, detail="Failed to fetch sold products")
 
 @router.get(
     "/by-barcode/{barcode}",
@@ -373,10 +374,10 @@ async def get_product_by_barcode(
     try:
         product = await service.get_by_barcode(barcode, db)
         if not product:
-            raise HTTPException(status_code=404, detail="Product not found")
+            raise Rule.PRODUCT_NOT_FOUND.error(status_code=404, detail="Product not found")
         return product
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"[ProductRouter] get_by_barcode error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch product by barcode")
+        raise Rule.FETCH_PRODUCT_BY_BARCODE.error(status_code=500, detail="Failed to fetch product by barcode")

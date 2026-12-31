@@ -1,3 +1,9 @@
+"""Reglas de negocio.
+
+Un gasto requiere banco, categoría, tipo de transacción Gasto, importe
+positivo y fondos suficientes. Su eliminación requiere el banco vinculado.
+"""
+
 from datetime import datetime
 from math import ceil
 from typing import List, Optional
@@ -5,6 +11,7 @@ from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.core.realtime import publish_realtime_event
 from app.v1_0.entities import ExpenseDTO, ExpensePageDTO, ExpenseViewDTO
@@ -52,7 +59,7 @@ class ExpenseService:
         """
         e = await self.expense_repo.get_by_id(expense_id, session=db)
         if not e:
-            raise HTTPException(
+            raise Rule.EXPENSE_NOT_FOUND.error(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Expense not found.",
             )
@@ -101,7 +108,7 @@ class ExpenseService:
                 session=db,
             )
             if not bank:
-                raise HTTPException(
+                raise Rule.BANK_NOT_FOUND.error(
                     status_code=404,
                     detail="Bank not found.",
                 )
@@ -111,19 +118,19 @@ class ExpenseService:
                 session=db,
             )
             if not cat:
-                raise HTTPException(
+                raise Rule.EXPENSE_CATEGORY_NOT_FOUND.error(
                     status_code=404,
                     detail="Expense category not found.",
                 )
 
             if payload.amount <= 0:
-                raise HTTPException(
+                raise Rule.AMOUNT_POSITIVE.error(
                     status_code=400,
                     detail="Amount must be greater than zero.",
                 )
 
             if float(bank.balance or 0) < float(payload.amount or 0):
-                raise HTTPException(
+                raise Rule.BANK_FUNDS.error(
                     status_code=400,
                     detail="Insufficient bank balance.",
                 )
@@ -133,7 +140,7 @@ class ExpenseService:
                 session=db,
             )
             if expense_type_id is None:
-                raise HTTPException(
+                raise Rule.EXPENSE_TYPE_MISSING.error(
                     status_code=500,
                     detail="Transaction type 'Gasto' not found.",
                 )
@@ -190,7 +197,7 @@ class ExpenseService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.CREATE_EXPENSE.error(
                 status_code=500,
                 detail="Failed to create expense",
             )
@@ -260,7 +267,7 @@ class ExpenseService:
                 session=db,
             )
             if not bank:
-                raise HTTPException(
+                raise Rule.LINKED_BANK_NOT_FOUND.error(
                     status_code=404,
                     detail="Linked bank not found.",
                 )
@@ -307,7 +314,7 @@ class ExpenseService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.DELETE_EXPENSE.error(
                 status_code=500,
                 detail="Failed to delete expense",
             )

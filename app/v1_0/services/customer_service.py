@@ -1,8 +1,16 @@
+"""Reglas de negocio.
+
+El abono directo requiere cliente y banco existentes. El importe debe ser
+positivo y no exceder la deuda. Reduce el saldo del cliente y aumenta el del
+banco. Es distinto del abono vinculado a una venta concreta.
+"""
+
 from typing import List, Optional
 from math import ceil
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.core.realtime import publish_realtime_event
 from app.v1_0.schemas import CustomerCreate, CustomerUpdate, TransactionCreate
@@ -37,7 +45,7 @@ class CustomerService:
         """
         c = await self.customer_repository.get_customer_by_id(customer_id, db)
         if not c:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found.")
+            raise Rule.CUSTOMER_NOT_FOUND.error(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found.")
         return c
 
     async def create(
@@ -90,7 +98,7 @@ class CustomerService:
         except Exception as e:
             await db.rollback()
             logger.error("[CustomerService] Create failed: %s", e, exc_info=True)
-            raise HTTPException(
+            raise Rule.CREATE_CUSTOMER.error(
                 status_code=500,
                 detail="Failed to create customer",
             )
@@ -151,7 +159,7 @@ class CustomerService:
             raise
         except Exception as e:
             logger.error(f"[CustomerService] Get failed ID={customer_id}: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to fetch customer")
+            raise Rule.FETCH_CUSTOMER.error(status_code=500, detail="Failed to fetch customer")
 
     async def list_all(self, db: AsyncSession) -> List[CustomerDTO]:
         """
@@ -186,7 +194,7 @@ class CustomerService:
             ]
         except Exception as e:
             logger.error(f"[CustomerService] List failed: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to list customers")
+            raise Rule.LIST_CUSTOMERS.error(status_code=500, detail="Failed to list customers")
 
     #: Upper bound on client-supplied page_size.
     MAX_PAGE_SIZE = 100
@@ -304,7 +312,7 @@ class CustomerService:
                 db,
             )
             if not c:
-                raise HTTPException(
+                raise Rule.CUSTOMER_NOT_FOUND.error(
                     status_code=404,
                     detail="Customer not found.",
                 )
@@ -336,7 +344,7 @@ class CustomerService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.UPDATE_CUSTOMER.error(
                 status_code=500,
                 detail="Failed to update customer",
             )
@@ -401,7 +409,7 @@ class CustomerService:
                 db,
             )
             if not c:
-                raise HTTPException(
+                raise Rule.CUSTOMER_NOT_FOUND.error(
                     status_code=404,
                     detail="Customer not found.",
                 )
@@ -433,7 +441,7 @@ class CustomerService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.UPDATE_BALANCE.error(
                 status_code=500,
                 detail="Failed to update balance",
             )
@@ -493,7 +501,7 @@ class CustomerService:
                 db,
             )
             if not ok:
-                raise HTTPException(
+                raise Rule.CUSTOMER_NOT_FOUND.error(
                     status_code=404,
                     detail="Customer not found.",
                 )
@@ -515,7 +523,7 @@ class CustomerService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.DELETE_CUSTOMER.error(
                 status_code=500,
                 detail="Failed to delete customer",
             )
@@ -584,7 +592,7 @@ class CustomerService:
                 - 500 if processing fails.
         """
         if amount <= 0:
-            raise HTTPException(
+            raise Rule.AMOUNT_POSITIVE.error(
                 status_code=400,
                 detail="Amount must be > 0",
             )
@@ -594,7 +602,7 @@ class CustomerService:
             session=db,
         )
         if not customer:
-            raise HTTPException(
+            raise Rule.CUSTOMER_NOT_FOUND.error(
                 status_code=404,
                 detail="Customer not found",
             )
@@ -604,16 +612,17 @@ class CustomerService:
             session=db,
         )
         if not bank:
-            raise HTTPException(
+            raise Rule.BANK_NOT_FOUND.error(
                 status_code=404,
                 detail="Bank not found",
             )
 
         current_balance = float(customer.balance or 0.0)
         if amount > current_balance:
-            raise HTTPException(
+            raise Rule.CUSTOMER_OVERPAYMENT.error(
                 status_code=422,
                 detail=f"Exceeds balance ({current_balance:.2f})",
+                requested=amount, pending=current_balance,
             )
 
         async def _run() -> bool:
@@ -651,7 +660,7 @@ class CustomerService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.REGISTER_BALANCE_PAYMENT.error(
                 status_code=500,
                 detail="Failed to register balance payment",
             )

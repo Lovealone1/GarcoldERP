@@ -1,9 +1,19 @@
+"""Reglas de negocio.
+
+El carrito requiere productos existentes, cantidades y precios positivos.
+Cada línea debe tener existencias y cubrir el costo de compra, incluso si el
+total deja utilidad. Vender al costo es válido. La venta descuenta inventario.
+En crédito, el saldo pendiente y la deuda del cliente aumentan por el total.
+Al contado se registra el ingreso bancario. Un error antes del commit revierte
+la operación. La notificación posterior no modifica el resultado de la venta.
+"""
+
 from datetime import datetime
 from typing import List, Dict, Any, Sequence, Optional
 from math import ceil
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.utils.date_utils import now_colombian_time
 from app.core.realtime import ConnectionManager
@@ -119,7 +129,7 @@ class SaleService:
             HTTPException: If the cart is empty or any item has invalid data.
         """
         if not cart:
-            raise HTTPException(status_code=400, detail="Cart is empty")
+            raise Rule.CART_EMPTY.error(status_code=400, detail="Cart is empty")
 
         items: List[SaleItemDTO] = []
         for idx, raw in enumerate(cart, start=1):
@@ -127,13 +137,13 @@ class SaleService:
                 product_id = int(raw["product_id"])
                 quantity = int(raw["quantity"])
                 unit_price = float(raw["unit_price"])
-            except Exception:
-                raise HTTPException(status_code=400, detail=f"Item #{idx} has invalid types")
+            except (KeyError, TypeError, ValueError, OverflowError):
+                raise Rule.ITEM_INVALID.error(status_code=400, detail=f"Item #{idx} has invalid types", item=idx)
 
             if quantity <= 0:
-                raise HTTPException(status_code=400, detail=f"Item #{idx}: quantity must be > 0")
+                raise Rule.ITEM_QUANTITY.error(status_code=400, detail=f"Item #{idx}: quantity must be > 0", item=idx)
             if unit_price <= 0:
-                raise HTTPException(status_code=400, detail=f"Item #{idx}: unit_price must be > 0")
+                raise Rule.ITEM_PRICE.error(status_code=400, detail=f"Item #{idx}: unit_price must be > 0", item=idx)
 
             total = quantity * unit_price
             items.append(
@@ -166,13 +176,19 @@ class SaleService:
             HTTPException: If a product does not exist or stock is insufficient.
         """
         total = 0.0
-        for it in items:
+        for idx, it in enumerate(items, start=1):
             product = await self.product_repository.get_by_id(it.product_id, session=db)
             if not product:
-                raise HTTPException(status_code=404, detail=f"Product {it.product_id} not found")
+                raise Rule.PRODUCT_NOT_FOUND.error(status_code=404, detail=f"Item #{idx}: product {it.product_id} not found", item=idx)
             if (product.quantity or 0) < it.quantity:
                 ref = getattr(product, "reference", it.product_id)
-                raise HTTPException(status_code=400, detail=f"Insufficient stock for product {ref}")
+                raise Rule.SALE_STOCK.error(
+                    400,
+                    f"Producto #{idx} (ref. {ref}): stock insuficiente. "
+                    f"Solicitado: {it.quantity}. Disponible: {product.quantity or 0}.",
+                    reason="insufficient_stock", item=idx, product_id=it.product_id,
+                    requested=it.quantity, available=product.quantity or 0,
+                )
             total += it.total
         return total
 
@@ -281,12 +297,21 @@ class SaleService:
             HTTPException: If a referenced product does not exist.
         """
         profit_items: List[SaleProfitDetailCreate] = []
-        for it in items:
+        for idx, it in enumerate(items, start=1):
             product = await self.product_repository.get_by_id(it.product_id, session=session)
             if not product:
-                raise HTTPException(status_code=404, detail=f"Product {it.product_id} not found")
+                raise Rule.PRODUCT_NOT_FOUND.error(status_code=404, detail=f"Item #{idx}: product {it.product_id} not found", item=idx)
 
             unit_profit = it.unit_price - float(product.purchase_price or 0.0)
+            if unit_profit < 0:
+                ref = getattr(product, "reference", None) or it.product_id
+                raise Rule.SALE_BELOW_COST.error(
+                    400,
+                    f"Producto #{idx} (ref. {ref}): el precio de venta es inferior al costo de compra.",
+                    reason="below_cost", sale_id=sale_id, item=idx,
+                    product_id=it.product_id, reference=ref, quantity=it.quantity,
+                    unit_price=it.unit_price, purchase_price=product.purchase_price,
+                )
             total_profit = unit_profit * it.quantity
 
             profit_items.append(
@@ -463,7 +488,7 @@ class SaleService:
         """
         sale = await self.sale_repository.get_by_id(sale_id, session=db)
         if not sale:
-            raise HTTPException(status_code=404, detail="Sale not found")
+            raise Rule.SALE_NOT_FOUND.error(status_code=404, detail="Sale not found")
 
         customer = await self.customer_repository.get_by_id(sale.customer_id, session=db)
         bank = await self.bank_repository.get_by_id(sale.bank_id, session=db)
@@ -514,7 +539,7 @@ class SaleService:
         async def _run() -> None:
             sale = await self.sale_repository.get_by_id(sale_id, session=db)
             if not sale:
-                raise HTTPException(status_code=404, detail="Sale not found")
+                raise Rule.SALE_NOT_FOUND.error(status_code=404, detail="Sale not found")
 
             items = await self.sale_item_repository.get_by_sale_id(
                 sale_id,
@@ -733,7 +758,7 @@ class SaleService:
         async with maybe_begin(db):
             sale = await self.sale_repository.get_by_id(sale_id, session=db)
             if not sale:
-                raise HTTPException(status_code=404, detail="Sale not found")
+                raise Rule.SALE_NOT_FOUND.error(status_code=404, detail="Sale not found")
 
             details = await self.sale_item_repository.get_by_sale_id(sale_id, session=db)
 
