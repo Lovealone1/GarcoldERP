@@ -1,7 +1,14 @@
+"""Reglas de negocio.
+
+Consultar o eliminar una categoría concreta requiere que exista.
+Las consultas de colección pueden devolver una lista vacía.
+"""
+
 from typing import List
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.v1_0.entities import ExpenseCategoryDTO
 from app.v1_0.repositories import ExpenseCategoryRepository
@@ -30,7 +37,7 @@ class ExpenseCategoryService:
         """
         cat = await self.repo.get_category_by_id(category_id, db)
         if not cat:
-            raise HTTPException(
+            raise Rule.EXPENSE_CATEGORY_NOT_FOUND.error(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Expense category not found."
             )
         return cat
@@ -56,7 +63,7 @@ class ExpenseCategoryService:
             return ExpenseCategoryDTO(id=c.id, name=c.name)
         except Exception as e:
             logger.error("[ExpenseCategoryService] Create failed: %s", e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to create expense category")
+            raise Rule.CREATE_EXPENSE_CATEGORY.error(status_code=500, detail="Failed to create expense category")
 
     async def get(self, category_id: int, db: AsyncSession) -> ExpenseCategoryDTO:
         """Get a category by ID.
@@ -82,7 +89,7 @@ class ExpenseCategoryService:
             logger.error(
                 "[ExpenseCategoryService] Get failed ID=%s: %s", category_id, e, exc_info=True
             )
-            raise HTTPException(status_code=500, detail="Failed to fetch expense category")
+            raise Rule.FETCH_EXPENSE_CATEGORY.error(status_code=500, detail="Failed to fetch expense category")
 
     async def list_all(self, db: AsyncSession) -> List[ExpenseCategoryDTO]:
         """List all expense categories.
@@ -103,7 +110,7 @@ class ExpenseCategoryService:
             return [ExpenseCategoryDTO(id=c.id, name=c.name) for c in rows]
         except Exception as e:
             logger.error("[ExpenseCategoryService] List failed: %s", e, exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to list expense categories")
+            raise Rule.LIST_EXPENSE_CATEGORIES.error(status_code=500, detail="Failed to list expense categories")
 
     async def delete(self, category_id: int, db: AsyncSession) -> bool:
         """Delete a category by ID.
@@ -123,7 +130,7 @@ class ExpenseCategoryService:
             async with maybe_begin(db):
                 ok = await self.repo.delete_category(category_id, db)
             if not ok:
-                raise HTTPException(status_code=404, detail="Expense category not found.")
+                raise Rule.EXPENSE_CATEGORY_NOT_FOUND.error(status_code=404, detail="Expense category not found.")
             return True
         except HTTPException:
             raise
@@ -131,4 +138,4 @@ class ExpenseCategoryService:
             logger.error(
                 "[ExpenseCategoryService] Delete failed ID=%s: %s", category_id, e, exc_info=True
             )
-            raise HTTPException(status_code=500, detail="Failed to delete expense category")
+            raise Rule.DELETE_EXPENSE_CATEGORY.error(status_code=500, detail="Failed to delete expense category")

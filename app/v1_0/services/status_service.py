@@ -1,8 +1,8 @@
 from typing import List
 
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.v1_0.entities import StatusDTO
 from app.v1_0.repositories import StatusRepository
@@ -39,4 +39,4 @@ class StatusService:
             return [StatusDTO(id=s.id, name=s.name) for s in rows]
         except Exception as e:
             logger.error(f"[StatusService] List failed: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail="Failed to list statuses")
+            raise Rule.LIST_STATUSES.error(status_code=500, detail="Failed to list statuses")

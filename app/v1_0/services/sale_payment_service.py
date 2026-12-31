@@ -1,8 +1,15 @@
+"""Reglas de negocio.
+
+Solo se abona a una venta a crédito con saldo. Se admite liquidar el total
+pendiente, nunca excederlo. El abono disminuye la deuda del cliente y aumenta
+el saldo bancario. La eliminación del abono revierte esos movimientos.
+"""
+
 from datetime import datetime
 from typing import List, Optional
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.utils.date_utils import now_colombian_time
 from app.v1_0.entities import SalePaymentDTO, SalePaymentViewDTO 
@@ -68,14 +75,14 @@ class SalePaymentService:
         async def _run() -> tuple[SalePaymentDTO, int]:
             sale = await self.sale_repository.get_by_id(payload.sale_id, session=db)
             if not sale:
-                raise HTTPException(status_code=404, detail="Sale not found.")
+                raise Rule.SALE_NOT_FOUND.error(status_code=404, detail="Sale not found.")
 
             status_row = await self.status_repository.get_by_id(
                 sale.status_id,
                 session=db,
             )
             if not status_row or status_row.name.lower() != "venta credito":
-                raise HTTPException(
+                raise Rule.CREDIT_SALE_REQUIRED.error(
                     status_code=400,
                     detail="Only credit sales can receive payments.",
                 )
@@ -84,15 +91,16 @@ class SalePaymentService:
             amount = float(payload.amount or 0.0)
 
             if remaining <= 0:
-                raise HTTPException(
+                raise Rule.SALE_SETTLED.error(
                     status_code=400,
                     detail="Sale has no pending balance.",
                 )
 
             if amount <= 0 or amount > remaining:
-                raise HTTPException(
+                raise Rule.PAYMENT_OUT_OF_RANGE.error(
                     status_code=400,
                     detail="Invalid amount or exceeds pending balance.",
+                    requested=amount, pending=remaining,
                 )
 
             payment = await self.sale_payment_repository.create_payment(
@@ -245,7 +253,7 @@ class SalePaymentService:
                 session=db,
             )
             if not sale:
-                raise HTTPException(
+                raise Rule.ASSOCIATED_SALE_NOT_FOUND.error(
                     status_code=404,
                     detail="Associated sale not found",
                 )

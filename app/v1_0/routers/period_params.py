@@ -9,8 +9,9 @@ same parameters everywhere.
 from datetime import date, datetime
 from typing import Literal, Optional, Union
 
-from fastapi import HTTPException, Query
+from fastapi import Query
 
+from app.core.error_rules import Rule
 from app.utils.date_utils import Period, PeriodError, resolve_period
 from app.v1_0.entities import PeriodDTO
 
@@ -69,7 +70,7 @@ def period_range(
             all_time=period == "all",
         )
     except PeriodError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise Rule.PERIOD_INVALID.error(status_code=422, detail=str(exc)) from exc
 
 
 def period_dto(period: Period) -> PeriodDTO:

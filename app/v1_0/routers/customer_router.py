@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, Body, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.core.security.realtime_auth import build_channel_id_from_auth
 from app.storage.database.db_connector import get_db
@@ -50,7 +51,7 @@ async def create_customer(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.CREATE_CUSTOMER.error(
             status_code=500,
             detail="Failed to create customer",
         )
@@ -75,7 +76,7 @@ async def get_customer(
         raise
     except Exception as e:
         logger.error(f"[CustomerRouter] get error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch customer")
+        raise Rule.FETCH_CUSTOMER.error(status_code=500, detail="Failed to fetch customer")
 
 @router.get(
     "",
@@ -96,7 +97,7 @@ async def list_customers(
         raise
     except Exception as e:
         logger.error(f"[CustomerRouter] list_all error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list customers")
+        raise Rule.LIST_CUSTOMERS.error(status_code=500, detail="Failed to list customers")
 
 @router.get(
     "/page",
@@ -130,7 +131,7 @@ async def list_customers_paginated(
         raise
     except Exception as e:
         logger.error(f"[CustomerRouter] list_paginated error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list customers")
+        raise Rule.LIST_CUSTOMERS.error(status_code=500, detail="Failed to list customers")
 
 @router.patch(
     "/by-id/{customer_id}",
@@ -169,7 +170,7 @@ async def update_customer(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.UPDATE_CUSTOMER.error(
             status_code=500,
             detail="Failed to update customer",
         )
@@ -211,7 +212,7 @@ async def update_customer_balance(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.UPDATE_BALANCE.error(
             status_code=500,
             detail="Failed to update balance",
         )
@@ -250,13 +251,13 @@ async def delete_customer(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.DELETE_CUSTOMER.error(
             status_code=500,
             detail="Failed to delete customer",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.CUSTOMER_NOT_FOUND.error(
             status_code=404,
             detail="Customer not found",
         )
@@ -307,7 +308,7 @@ async def create_simple_payment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.REGISTER_PAYMENT.error(
             status_code=500,
             detail="Failed to register payment",
         )

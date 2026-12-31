@@ -1,8 +1,9 @@
 from typing import Literal
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query
 from dependency_injector.wiring import inject, Provide
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.v1_0.services import ExportService
@@ -32,5 +33,5 @@ async def export_any(
         return await svc.export_products(db, fmt)
     if entity == "suppliers":
         return await svc.export_suppliers(db, fmt)
-    raise HTTPException(status_code=400, detail="Entidad no soportada")
+    raise Rule.EXPORT_ENTITY.error(status_code=400, detail="Entidad no soportada")
 

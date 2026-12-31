@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.core.logger import logger
@@ -34,7 +35,7 @@ async def create_expense_category(
         raise
     except Exception as e:
         logger.error(f"[ExpenseCategoryRouter] create error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to create expense category")
+        raise Rule.CREATE_EXPENSE_CATEGORY.error(status_code=500, detail="Failed to create expense category")
 
 @router.get(
     "/by-id/{category_id}",
@@ -56,7 +57,7 @@ async def get_expense_category(
         raise
     except Exception as e:
         logger.error(f"[ExpenseCategoryRouter] get error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch expense category")
+        raise Rule.FETCH_EXPENSE_CATEGORY.error(status_code=500, detail="Failed to fetch expense category")
 
 @router.get(
     "",
@@ -77,7 +78,7 @@ async def list_expense_categories(
         raise
     except Exception as e:
         logger.error(f"[ExpenseCategoryRouter] list_all error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list expense categories")
+        raise Rule.LIST_EXPENSE_CATEGORIES.error(status_code=500, detail="Failed to list expense categories")
 
 @router.delete(
     "/by-id/{category_id}",
@@ -99,9 +100,9 @@ async def delete_expense_category(
         raise
     except Exception as e:
         logger.error(f"[ExpenseCategoryRouter] delete error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to delete expense category")
+        raise Rule.DELETE_EXPENSE_CATEGORY.error(status_code=500, detail="Failed to delete expense category")
 
     if not ok:
-        raise HTTPException(status_code=404, detail="Expense category not found")
+        raise Rule.EXPENSE_CATEGORY_NOT_FOUND.error(status_code=404, detail="Expense category not found")
 
     return {"message": f"Expense category with ID {category_id} deleted successfully"}

@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.core.security.realtime_auth import build_channel_id_from_auth
 from app.core.logger import logger
@@ -51,7 +52,7 @@ async def create_transaction(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.CREATE_TRANSACTION.error(
             status_code=500,
             detail="Failed to create transaction",
         )
@@ -88,13 +89,13 @@ async def delete_transaction(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.DELETE_TRANSACTION.error(
             status_code=500,
             detail="Failed to delete transaction",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.TRANSACTION_NOT_FOUND.error(
             status_code=404,
             detail="Transaction not found",
         )

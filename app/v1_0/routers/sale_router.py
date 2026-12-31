@@ -12,6 +12,7 @@ from fastapi import (
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
@@ -69,7 +70,7 @@ async def finalize_sale(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail="Failed to finalize sale")
+        raise Rule.FINALIZE_SALE.error(status_code=500, detail="Failed to finalize sale")
 
 
 @router.get(
@@ -90,7 +91,7 @@ async def get_sale(
         raise
     except Exception as e:
         logger.error(f"[SaleRouter] get_sale error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch sale")
+        raise Rule.FETCH_SALE.error(status_code=500, detail="Failed to fetch sale")
 
 
 @router.delete(
@@ -186,7 +187,7 @@ async def list_sales(
         raise
     except Exception as e:
         logger.error(f"[SaleRouter] list_sales error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list sales")
+        raise Rule.LIST_SALES.error(status_code=500, detail="Failed to list sales")
 
 
 @router.get(
@@ -207,4 +208,4 @@ async def list_sale_items(
         raise
     except Exception as e:
         logger.error(f"[SaleRouter] list_sale_items error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list sale items")
+        raise Rule.LIST_SALE_ITEMS.error(status_code=500, detail="Failed to list sale items")

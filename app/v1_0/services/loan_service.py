@@ -1,3 +1,9 @@
+"""Reglas de negocio.
+
+El saldo admite cero. El abono debe ser positivo y no superar la deuda.
+Se descuenta del banco y, al saldarse, se elimina el préstamo.
+"""
+
 from math import ceil
 from typing import List, Optional
 from datetime import datetime
@@ -5,6 +11,7 @@ from datetime import datetime
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.core.realtime import publish_realtime_event
 from app.v1_0.entities import LoanDTO, LoanPageDTO
@@ -56,7 +63,7 @@ class LoanService:
         """
         loan = await self.loan_repository.get_by_id(loan_id, db)
         if not loan:
-            raise HTTPException(
+            raise Rule.LOAN_NOT_FOUND.error(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Loan not found.",
             )
@@ -112,7 +119,7 @@ class LoanService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.CREATE_LOAN.error(
                 status_code=500,
                 detail="Failed to create loan",
             )
@@ -176,7 +183,7 @@ class LoanService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.FETCH_LOAN.error(
                 status_code=500,
                 detail="Failed to fetch loan",
             )
@@ -213,7 +220,7 @@ class LoanService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.LIST_LOANS.error(
                 status_code=500,
                 detail="Failed to list loans",
             )
@@ -298,7 +305,7 @@ class LoanService:
         )
 
         if new_amount < 0:
-            raise HTTPException(
+            raise Rule.AMOUNT_NONNEGATIVE.error(
                 status_code=400,
                 detail="Amount must be >= 0.",
             )
@@ -310,7 +317,7 @@ class LoanService:
                 db,
             )
             if not l:
-                raise HTTPException(
+                raise Rule.LOAN_NOT_FOUND.error(
                     status_code=404,
                     detail="Loan not found.",
                 )
@@ -337,7 +344,7 @@ class LoanService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.UPDATE_LOAN_AMOUNT.error(
                 status_code=500,
                 detail="Failed to update loan amount",
             )
@@ -395,7 +402,7 @@ class LoanService:
                 db,
             )
             if not ok:
-                raise HTTPException(
+                raise Rule.LOAN_NOT_FOUND.error(
                     status_code=404,
                     detail="Loan not found.",
                 )
@@ -417,7 +424,7 @@ class LoanService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.DELETE_LOAN.error(
                 status_code=500,
                 detail="Failed to delete loan",
             )
@@ -479,7 +486,7 @@ class LoanService:
 
         amount = float(payload.amount or 0.0)
         if amount <= 0:
-            raise HTTPException(
+            raise Rule.AMOUNT_POSITIVE.error(
                 status_code=400,
                 detail="Amount must be > 0.",
             )
@@ -517,7 +524,7 @@ class LoanService:
                 return None, True
 
             if not loan_after:
-                raise HTTPException(
+                raise Rule.LOAN_NOT_FOUND.error(
                     status_code=404,
                     detail="Loan not found.",
                 )
@@ -542,18 +549,17 @@ class LoanService:
             await db.rollback()
             msg = str(e)
             if msg == "amount_must_be_positive":
-                raise HTTPException(
+                raise Rule.AMOUNT_POSITIVE.error(
                     status_code=400,
                     detail="Amount must be > 0.",
                 )
             if msg == "insufficient_amount_or_not_found":
-                raise HTTPException(
+                raise Rule.LOAN_PAYMENT_LIMIT.error(
                     status_code=400,
                     detail="Insufficient amount or loan not found.",
                 )
-            raise HTTPException(
+            raise Rule.LOAN_PAYMENT_INVALID.error(
                 status_code=400,
-                detail=msg,
             )
         except Exception as e:
             await db.rollback()
@@ -563,7 +569,7 @@ class LoanService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.APPLY_PAYMENT.error(
                 status_code=500,
                 detail="Failed to apply payment",
             )

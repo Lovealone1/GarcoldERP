@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 from typing import Dict, List
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
@@ -47,7 +48,7 @@ async def create_sale_payment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.CREATE_SALE_PAYMENT.error(
             status_code=500,
             detail="Failed to create sale payment",
         )
@@ -85,13 +86,13 @@ async def delete_sale_payment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.DELETE_SALE_PAYMENT.error(
             status_code=500,
             detail="Failed to delete sale payment",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.SALE_PAYMENT_NOT_FOUND.error(
             status_code=404,
             detail="Sale payment not found",
         )
@@ -120,4 +121,4 @@ async def list_payments_by_sale(
         raise
     except Exception as e:
         logger.error(f"[SalePaymentRouter] list_payments_by_sale error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list sale payments")
+        raise Rule.LIST_SALE_PAYMENTS.error(status_code=500, detail="Failed to list sale payments")

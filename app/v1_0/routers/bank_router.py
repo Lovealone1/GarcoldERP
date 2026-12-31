@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, Body, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.storage.database.db_connector import get_db
 from app.core.security.realtime_auth import build_channel_id_from_auth
@@ -37,12 +38,12 @@ async def create_bank(
         return await bank_service.create_bank(request, db, channel_id=channel_id)
     except ValueError as e:
         logger.warning("[BankRouter] create_bank validation_error: %s", e)
-        raise HTTPException(status_code=400, detail=str(e))
+        raise Rule.BANK_INVALID.error(status_code=400, detail=str(e))
     except HTTPException:
         raise
     except Exception as e:
         logger.error("[BankRouter] create_bank error: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to create bank")
+        raise Rule.CREATE_BANK.error(status_code=500, detail="Failed to create bank")
 
 
 @router.get(
@@ -64,7 +65,7 @@ async def list_banks(
         raise
     except Exception as e:
         logger.error(f"[BankRouter] list_banks error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list banks")
+        raise Rule.LIST_BANKS.error(status_code=500, detail="Failed to list banks")
 
     return [
         BankDTO(
@@ -103,7 +104,7 @@ async def update_bank_balance(
         raise
     except Exception as e:
         logger.error("[BankRouter] update_bank_balance error: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to update balance")
+        raise Rule.UPDATE_BALANCE.error(status_code=500, detail="Failed to update balance")
 
 
 @router.delete(
@@ -127,14 +128,14 @@ async def delete_bank(
         ok = await bank_service.delete_bank(bank_id, db, channel_id=channel_id)
     except ValueError as e:
         logger.warning("[BankRouter] delete_bank blocked: %s", e)
-        raise HTTPException(status_code=400, detail=str(e))
+        raise Rule.BANK_INVALID.error(status_code=400, detail=str(e))
     except HTTPException:
         raise
     except Exception as e:
         logger.error("[BankRouter] delete_bank error: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to delete bank")
+        raise Rule.DELETE_BANK.error(status_code=500, detail="Failed to delete bank")
 
     if not ok:
-        raise HTTPException(status_code=404, detail="Bank not found")
+        raise Rule.BANK_NOT_FOUND.error(status_code=404, detail="Bank not found")
 
     return {"message": f"Bank with ID {bank_id} deleted successfully"}

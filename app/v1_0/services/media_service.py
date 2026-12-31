@@ -1,8 +1,17 @@
+"""Reglas de negocio.
+
+Se admiten hasta tres imágenes por producto. Si se supera el límite al
+registrar una imagen se intenta retirar el objeto recién cargado. La
+eliminación requiere una imagen registrada.
+"""
+
 from typing import Dict, List, Optional
 
-from fastapi import HTTPException, status
+from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
+from app.core.logger import logger
 from app.storage.cloud_storage.service import CloudStorageService
 from app.v1_0.models import Media
 from app.v1_0.repositories import MediaRepository
@@ -48,9 +57,9 @@ class MediaService:
         if cnt >= 3:
             try:
                 self.storage.delete(key)
-            except Exception:
-                pass
-            raise HTTPException(status.HTTP_409_CONFLICT, "máximo 3 imágenes por producto")
+            except Exception as exc:
+                logger.warning("media_cleanup product_id=%s error=%s", product_id, type(exc).__name__)
+            raise Rule.PRODUCT_IMAGE_LIMIT.error(status.HTTP_409_CONFLICT, "máximo 3 imágenes por producto")
 
         row = Media(
             kind="PRODUCT",
@@ -117,13 +126,13 @@ class MediaService:
         """
         row = await self.repo.get_by_id(db, media_id)
         if not row:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "no existe")
+            raise Rule.MEDIA_NOT_FOUND.error(status.HTTP_404_NOT_FOUND, "no existe")
         await self.repo.delete(db, media_id)
         await db.commit()
         try:
             self.storage.delete(row.key)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("media_cleanup media_id=%s error=%s", media_id, type(exc).__name__)
 
     async def list_product_images(self, db: AsyncSession, product_id: int) -> List[Media]:
         """

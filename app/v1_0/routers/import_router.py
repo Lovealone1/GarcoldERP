@@ -5,6 +5,7 @@ from fastapi import (
 from dependency_injector.wiring import inject, Provide
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.core.logger import logger
@@ -42,15 +43,15 @@ async def import_insert_endpoint(
     svc: ImportService = Depends(Provide[ApplicationContainer.api_container.import_service]),
 ):
     if not file.filename:
-        raise HTTPException(400, "filename requerido")
+        raise Rule.FILE_NAME.error(400, "filename requerido")
     if _ext(file.filename) not in {"csv", "xlsx"}:
-        raise HTTPException(415, "Solo .csv o .xlsx")
+        raise Rule.IMPORT_FORMAT.error(415, "Solo .csv o .xlsx")
 
     peek = await file.read()
     if not peek:
-        raise HTTPException(400, "archivo vacío")
+        raise Rule.FILE_EMPTY.error(400, "archivo vacío")
     if len(peek) > MAX_BYTES:
-        raise HTTPException(413, f"archivo excede {MAX_MB}MB")
+        raise Rule.FILE_LIMIT.error(413, f"archivo excede {MAX_MB}MB", max_mb=MAX_MB)
     file.file.seek(0)
 
     ct = (file.content_type or "").split(";")[0].strip().lower()
@@ -72,4 +73,4 @@ async def import_insert_endpoint(
         raise
     except Exception as e:
         logger.error(f"[IO Import] fallo inesperado: {e}", exc_info=True)
-        raise HTTPException(500, "fallo en importación")
+        raise Rule.IMPORT_FAILED.error(500, "fallo en importación")

@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.core.logger import logger
@@ -32,4 +33,4 @@ async def list_statuses(
         raise
     except Exception as e:
         logger.error(f"[StatusRouter] list_statuses error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list statuses")
+        raise Rule.LIST_STATUSES.error(status_code=500, detail="Failed to list statuses")

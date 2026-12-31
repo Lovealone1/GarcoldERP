@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, Body, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.core.security.deps import AuthContext, get_auth_context
 from app.core.security.realtime_auth import build_channel_id_from_auth
 from app.storage.database.db_connector import get_db
@@ -48,7 +49,7 @@ async def create_investment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.CREATE_INVESTMENT.error(
             status_code=500,
             detail="Failed to create investment",
         )
@@ -75,7 +76,7 @@ async def get_investment(
         raise
     except Exception as e:
         logger.error(f"[InvestmentRouter] get error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch investment")
+        raise Rule.FETCH_INVESTMENT.error(status_code=500, detail="Failed to fetch investment")
 
 
 @router.get(
@@ -97,7 +98,7 @@ async def list_investments(
         raise
     except Exception as e:
         logger.error(f"[InvestmentRouter] list_all error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list investments")
+        raise Rule.LIST_INVESTMENTS.error(status_code=500, detail="Failed to list investments")
 
 
 @router.get(
@@ -120,7 +121,7 @@ async def list_investments_paginated(
         raise
     except Exception as e:
         logger.error(f"[InvestmentRouter] list_paginated error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list investments")
+        raise Rule.LIST_INVESTMENTS.error(status_code=500, detail="Failed to list investments")
 
 
 @router.patch(
@@ -160,7 +161,7 @@ async def update_investment_balance(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.UPDATE_INVESTMENT_BALANCE.error(
             status_code=500,
             detail="Failed to update investment balance",
         )
@@ -203,7 +204,7 @@ async def add_investment_balance(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.ADD_BALANCE.error(
             status_code=500,
             detail="Failed to add balance",
         )
@@ -253,7 +254,7 @@ async def withdraw_investment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.WITHDRAW_FROM_INVESTMENT.error(
             status_code=500,
             detail="Failed to withdraw from investment",
         )
@@ -293,13 +294,13 @@ async def delete_investment(
             e,
             exc_info=True,
         )
-        raise HTTPException(
+        raise Rule.DELETE_INVESTMENT.error(
             status_code=500,
             detail="Failed to delete investment",
         )
 
     if not ok:
-        raise HTTPException(
+        raise Rule.INVESTMENT_NOT_FOUND.error(
             status_code=404,
             detail="Investment not found",
         )

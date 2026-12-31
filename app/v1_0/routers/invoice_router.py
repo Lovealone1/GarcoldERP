@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, status, Response, Path, Q
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.core.logger import logger
@@ -34,7 +35,7 @@ async def generate_invoice_from_sale(
         raise
     except Exception as e:
         logger.error(f"[InvoiceRouter] generate_invoice_from_sale error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to generate invoice")
+        raise Rule.GENERATE_INVOICE.error(status_code=500, detail="Failed to generate invoice")
 
 def _merge_query(extra_query: str | None, company_id: int | None) -> str | None:
     parts: list[str] = []
@@ -64,8 +65,8 @@ async def get_invoice_pdf(
             pdf_options=None,
             extra_query=extra_q or "print=1",
         )
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"PDF error: {e}")
+    except Exception:
+        raise Rule.PDF_FAILED.error(status_code=502)
 
     filename = f"invoice_{sale_id}.pdf"
     headers = {

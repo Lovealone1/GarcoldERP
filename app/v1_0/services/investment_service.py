@@ -1,3 +1,12 @@
+"""Reglas de negocio.
+
+Un saldo inicial positivo requiere banco. Los saldos no pueden ser negativos.
+La recarga requiere banco de origen. Los intereses y las recargas deben ser
+positivos. Un retiro usa el destino indicado o el banco asociado, no excede
+el saldo y elimina la inversión si se agota. La eliminación directa no
+transfiere fondos.
+"""
+
 from math import ceil
 from typing import List, Optional, Literal
 from datetime import datetime
@@ -5,6 +14,7 @@ from datetime import datetime
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.core.logger import logger
 from app.core.realtime import publish_realtime_event
 from app.v1_0.entities import InvestmentDTO, InvestmentPageDTO
@@ -57,7 +67,7 @@ class InvestmentService:
         """
         inv = await self.investment_repository.get_by_id(investment_id, db)
         if not inv:
-            raise HTTPException(
+            raise Rule.INVESTMENT_NOT_FOUND.error(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Investment not found.",
             )
@@ -104,7 +114,7 @@ class InvestmentService:
             if initial > 0:
                 bank_id = getattr(payload, "bank_id", None)
                 if not bank_id:
-                    raise HTTPException(
+                    raise Rule.INVESTMENT_INITIAL_BANK.error(
                         status_code=400,
                         detail="bank_id is required when initial balance > 0",
                     )
@@ -158,7 +168,7 @@ class InvestmentService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.CREATE_INVESTMENT.error(
                 status_code=500,
                 detail="Failed to create investment",
             )
@@ -222,7 +232,7 @@ class InvestmentService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.FETCH_INVESTMENT.error(
                 status_code=500,
                 detail="Failed to fetch investment",
             )
@@ -259,7 +269,7 @@ class InvestmentService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.LIST_INVESTMENTS.error(
                 status_code=500,
                 detail="Failed to list investments",
             )
@@ -344,7 +354,7 @@ class InvestmentService:
         )
 
         if new_balance < 0:
-            raise HTTPException(
+            raise Rule.BALANCE_NONNEGATIVE.error(
                 status_code=400,
                 detail="Balance must be >= 0.",
             )
@@ -356,7 +366,7 @@ class InvestmentService:
                 db,
             )
             if not i:
-                raise HTTPException(
+                raise Rule.INVESTMENT_NOT_FOUND.error(
                     status_code=404,
                     detail="Investment not found.",
                 )
@@ -383,7 +393,7 @@ class InvestmentService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.UPDATE_INVESTMENT_BALANCE.error(
                 status_code=500,
                 detail="Failed to update investment balance",
             )
@@ -443,7 +453,7 @@ class InvestmentService:
         kind: Literal["interest", "topup"] = payload.kind
 
         if amount <= 0:
-            raise HTTPException(
+            raise Rule.AMOUNT_POSITIVE.error(
                 status_code=400,
                 detail="amount must be > 0",
             )
@@ -454,12 +464,12 @@ class InvestmentService:
                 db,
             )
             if not inv_row:
-                raise HTTPException(
+                raise Rule.INVESTMENT_NOT_FOUND.error(
                     status_code=404,
                     detail="Investment not found.",
                 )
             if not inv_row.bank_id:
-                raise HTTPException(
+                raise Rule.INVESTMENT_UNLINKED.error(
                     status_code=400,
                     detail="Investment has no bank bound.",
                 )
@@ -470,7 +480,7 @@ class InvestmentService:
                 db,
             )
             if not inv:
-                raise HTTPException(
+                raise Rule.INVESTMENT_RELOAD.error(
                     status_code=404,
                     detail="Investment not found after update.",
                 )
@@ -492,7 +502,7 @@ class InvestmentService:
                 )
             else:
                 if payload.source_bank_id is None:
-                    raise HTTPException(
+                    raise Rule.INVESTMENT_SOURCE.error(
                         status_code=400,
                         detail="source_bank_id is required for kind='topup'",
                     )
@@ -544,7 +554,7 @@ class InvestmentService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.ADD_INVESTMENT_BALANCE.error(
                 status_code=500,
                 detail="Failed to add investment balance",
             )
@@ -602,14 +612,14 @@ class InvestmentService:
         async def _run() -> tuple[Optional[InvestmentDTO], bool]:
             inv_row = await self.investment_repository.get_by_id(inv_id, db)
             if not inv_row:
-                raise HTTPException(
+                raise Rule.INVESTMENT_NOT_FOUND.error(
                     status_code=404,
                     detail="Investment not found.",
                 )
 
             current_balance = float(inv_row.balance or 0.0)
             if current_balance <= 0:
-                raise HTTPException(
+                raise Rule.INVESTMENT_EMPTY.error(
                     status_code=400,
                     detail="Investment has zero balance.",
                 )
@@ -620,19 +630,19 @@ class InvestmentService:
                 else float(payload.amount)  # type: ignore[arg-type]
             )
             if amount <= 0:
-                raise HTTPException(
+                raise Rule.AMOUNT_POSITIVE.error(
                     status_code=400,
                     detail="amount must be > 0",
                 )
             if amount > current_balance:
-                raise HTTPException(
+                raise Rule.INVESTMENT_LIMIT.error(
                     status_code=400,
                     detail="amount exceeds current balance",
                 )
 
             dest_bank_id = payload.destination_bank_id or inv_row.bank_id
             if not dest_bank_id:
-                raise HTTPException(
+                raise Rule.DESTINATION_REQUIRED.error(
                     status_code=400,
                     detail="destination_bank_id required",
                 )
@@ -643,7 +653,7 @@ class InvestmentService:
                 db,
             )
             if not inv_after:
-                raise HTTPException(
+                raise Rule.INVESTMENT_RELOAD.error(
                     status_code=404,
                     detail="Investment not found after update.",
                 )
@@ -704,7 +714,7 @@ class InvestmentService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.WITHDRAW_FROM_INVESTMENT.error(
                 status_code=500,
                 detail="Failed to withdraw from investment",
             )
@@ -770,7 +780,7 @@ class InvestmentService:
                 db,
             )
             if not ok:
-                raise HTTPException(
+                raise Rule.INVESTMENT_NOT_FOUND.error(
                     status_code=404,
                     detail="Investment not found.",
                 )
@@ -792,7 +802,7 @@ class InvestmentService:
                 e,
                 exc_info=True,
             )
-            raise HTTPException(
+            raise Rule.DELETE_INVESTMENT.error(
                 status_code=500,
                 detail="Failed to delete investment",
             )

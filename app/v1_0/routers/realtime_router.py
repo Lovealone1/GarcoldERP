@@ -14,12 +14,14 @@ async def websocket_realtime(websocket: WebSocket):
     try:
         identity = await get_ws_identity(websocket)
     except WebSocketException as e:
-        await websocket.close(code=e.code)
+        logger.warning("[RT] Conexión rechazada code=%s reason=%s", e.code, e.reason)
+        await websocket.close(code=e.code, reason=e.reason)
         return
 
     channel_id = build_channel_id(identity)
     if not channel_id:
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        logger.warning("[RT] No se pudo identificar el canal del usuario")
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Canal no disponible")
         return
 
     await manager.connect(channel_id, websocket)
@@ -47,4 +49,4 @@ async def websocket_realtime(websocket: WebSocket):
         try:
             await websocket.close()
         except Exception:
-            pass
+            logger.debug("[RT] No se pudo cerrar la conexión", exc_info=True)

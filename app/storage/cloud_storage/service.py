@@ -1,5 +1,5 @@
 import uuid
-from fastapi import HTTPException
+from app.core.error_rules import Rule
 from app.core.settings import settings
 from .types import ALLOWED_IMAGE_MIME, ImageMIME
 from .r2_client import (
@@ -27,7 +27,7 @@ class CloudStorageService:
 
     def presign_put(self, *, prefix: str, content_type: str, expires: int | None = None) -> tuple[str, str, dict]:
         if content_type not in ALLOWED_IMAGE_MIME:
-            raise HTTPException(400, "tipo no permitido")
+            raise Rule.MEDIA_TYPE.error(400, "tipo no permitido")
         ext = _EXT_BY_MIME[content_type]
         key = self._new_key(prefix, ext=ext)
         cache = "public, max-age=31536000, immutable"

@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException, Depends, Body, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from dependency_injector.wiring import inject, Provide
 
+from app.core.error_rules import Rule
 from app.storage.database.db_connector import get_db
 from app.app_containers import ApplicationContainer
 from app.core.logger import logger
@@ -28,13 +29,13 @@ async def get_company(
     try:
         dto = await company_service.get_company(db)
         if dto is None:
-            raise HTTPException(status_code=404, detail="company_not_found")
+            raise Rule.COMPANY_NOT_FOUND.error(status_code=404, detail="company_not_found")
         return dto
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"[CompanyRouter] get_company error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to get company")
+        raise Rule.GET_COMPANY.error(status_code=500, detail="Failed to get company")
 
 
 @router.patch(
@@ -57,9 +58,9 @@ async def patch_company(
         return dto
     except ValueError as e:
         logger.warning(f"[CompanyRouter] patch_company validation_error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        raise Rule.COMPANY_INVALID.error(status_code=400)
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"[CompanyRouter] patch_company error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to patch company")
+        raise Rule.PATCH_COMPANY.error(status_code=500, detail="Failed to patch company")

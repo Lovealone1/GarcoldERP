@@ -1,8 +1,14 @@
+"""Reglas de negocio.
+
+Un cambio individual requiere un permiso existente. En bloque se comprueba
+la lista de permisos y se informa cuáles faltan antes de aplicar el cambio.
+"""
+
 from typing import Sequence
 
-from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_rules import Rule
 from app.v1_0.models import Role
 from app.v1_0.repositories import RolePermissionRepository, RoleRepository
 from app.v1_0.schemas import PermissionDTO, RoleDTO
@@ -35,7 +41,7 @@ class RolePermissionService:
         """
         perm = await self.repo.permission_by_code(db, code)
         if not perm:
-            raise HTTPException(status_code=404, detail="permission_not_found")
+            raise Rule.PERMISSION_NOT_FOUND.error(status_code=404, detail="permission_not_found")
         await self.repo.set_active(db, role_id, perm.id, active)
 
     async def bulk_set(
@@ -65,7 +71,7 @@ class RolePermissionService:
             await self.repo.set_active(db, role_id, perm.id, active)
 
         if missing:
-            raise HTTPException(status_code=400, detail={"missing_permissions": missing})
+            raise Rule.PERMISSIONS_MISSING.error(status_code=400, detail={"missing_permissions": missing})
 
     async def bulk_assign(
         self,
